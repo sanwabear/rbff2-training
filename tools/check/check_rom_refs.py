@@ -7,6 +7,7 @@ from __future__ import annotations
 import os
 import sys
 from collections.abc import Callable, Iterable
+from functools import partial
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -27,8 +28,8 @@ RAM_FILE = "ram.lua"
 # rbff2.lua の [0xA5] タップは、db.ignore_a5_pc の PC からの書き込みを無視する。
 IGNORE_A5_TARGET = StructTarget(0xA5)
 
-LITERAL, RAM_LITERAL, PAT, FILTER, IGNORE_A5, ROM_WRITE, PC_COMPARE = (
-    "数値リテラル", "RAM の番地", ".pat", "filter", "ignore_a5_pc", "ROM 直接書き換え", "pc 比較")
+LITERAL, RAM_LITERAL, RAM_NAME, PAT, FILTER, IGNORE_A5, ROM_WRITE, PC_COMPARE = (
+    "数値リテラル", "RAM 直書き", "RAM の名前", ".pat", "filter", "ignore_a5_pc", "ROM 直接書き換え", "pc 比較")
 NO_ROM = "ROM がないため照合を省略"
 
 
@@ -42,7 +43,8 @@ class CheckResult:
     skipped: str | None = None
 
 
-def check_literals(name: str, problems: list) -> CheckResult:
+def failures_only(name: str, problems: list) -> CheckResult:
+    """ROM を使わない検査の結果を作る。problems の各要素は file、line、what を持つ。"""
     return CheckResult(name, failures=tuple(f"{p.file}:{p.line} {p.what}" for p in problems))
 
 
@@ -113,19 +115,17 @@ def _gather(files: Iterable[LuaFile], extract: Callable) -> list:
 
 def run(lua_dir: Path, rom: RomImage | None) -> list[CheckResult]:
     files = [LuaFile(path) for path in sorted(lua_dir.glob("*.lua"))]
-    ram_path = lua_dir / RAM_FILE
-    ram_names = load_ram_names(ram_path) if ram_path.is_file() else {}
+    ram_file = next((lua for lua in files if lua.name == RAM_FILE), None)
+    ram_names = load_ram_names(ram_file) if ram_file else {}
     filter_refs, unresolved = [], []
     for lua in files:
         refs, problems = extract_filters(lua, ram_names)
         filter_refs.extend(refs)
         unresolved.extend(f"{u.file}:{u.line} {u.what}" for u in problems)
     results = [
-        check_literals(LITERAL, _gather(files, extract_leading_zero_literals)),
-        check_literals(RAM_LITERAL, [
-            *_gather((f for f in files if f.name != RAM_FILE), extract_ram_literals),
-            *_gather(files, lambda lua: extract_unknown_ram_names(lua, ram_names)),
-        ]),
+        failures_only(LITERAL, _gather(files, extract_leading_zero_literals)),
+        failures_only(RAM_LITERAL, _gather((lua for lua in files if lua is not ram_file), extract_ram_literals)),
+        failures_only(RAM_NAME, _gather(files, partial(extract_unknown_ram_names, ram_names=ram_names))),
         check_pat(lua_dir, rom),
     ]
     if rom is None:

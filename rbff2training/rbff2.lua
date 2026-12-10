@@ -383,7 +383,6 @@ rbff2.startplugin  = function()
 	end
 	mem.last_time          = 0  -- 最終読込フレーム(キャッシュ用)
 	mem._0x10E043          = 0  -- 手動でポーズしたときに00以外になる
-	mem.stage_base_addr    = ram.stage.base
 	mem.close_far_offset   = 0x02AE08 -- 近距離技と遠距離技判断用のデータの開始位置
 	mem.close_far_offset_d = 0x02DDAA -- 対ラインの近距離技と遠距離技判断用のデータの開始位置
 	mem.pached             = false -- Fireflower形式のパッチファイルの読込とメモリへの書込
@@ -859,7 +858,7 @@ rbff2.startplugin  = function()
 		dip2 = dip2 | (in_match and dip_config.easy_super and 0x01 or 0)        --Cheat "DIP 2-1 Eeasy Super"
 		dip4 = dip4 | (in_match and dip_config.semiauto_p and 0x08 or 0)        -- DIP4-4
 		dip2 = dip2 | ((dip_config.fix_time == 0xAA) and 0x18 or 0)             -- 2-4 PAUSEを消す + cheat "DIP= 2-5 Disable Time Over"
-		mem.w08(ram.backup.aes_time, dip_config.aes_time)                                  -- 残タイム家庭用オプション 0x0:45 0x1:60 0x2:90 0x3:infinity
+		mem.w08(ram.backup.aes_time, dip_config.aes_time)                       -- 残タイム家庭用オプション 0x0:45 0x1:60 0x2:90 0x3:infinity
 		if (dip_config.fix_time == 0xAA) or on_menu then
 			mem.w08(ram.game.fix_time, dip_config.fix_time)
 			-- print("aes_time", dip_config.aes_time, "fix_time", dip_config.fix_time)
@@ -1987,20 +1986,20 @@ rbff2.startplugin  = function()
 			},
 
 			addr            = {
-				base        = base,            -- キャラ状態とかのベースのアドレス
-				control     = base + 0x12,     -- Human 1 or 2, CPU 3
-				pos         = base + 0x20,     -- X座標
-				pos_y       = base + 0x28,     -- Y座標
-				cmd_side    = base + 0x86,     -- コマンド入力でのキャラ向きチェック用 00:左側 80:右側
-				sway_status = base + 0x89,     -- 80:奥ライン 1:奥へ移動中 82:手前へ移動中 0:手前
-				life        = base + 0x8B,     -- 体力
-				pow         = base + 0xBC,     -- パワーアドレス
-				hurt_state  = base + 0xE4,     -- やられ状態 ラインずらさない状態用
-				stun_limit  = ram.player[i].stun_limit, -- 最大気絶値
-				char        = ram.player[i].char, -- キャラID
-				color       = ram.player[i].color, -- カラー A=0x00 D=0x01
-				stun        = ram.player[i].stun, -- 現在気絶値
-				stun_timer  = ram.player[i].stun_timer, -- 気絶値ゼロ化までの残フレーム数
+				base        = base,                       -- キャラ状態とかのベースのアドレス
+				control     = base + 0x12,                -- Human 1 or 2, CPU 3
+				pos         = base + ram.obj.x,           -- X座標
+				pos_y       = base + ram.obj.y,           -- Y座標
+				cmd_side    = base + ram.obj.cmd_side,    -- コマンド入力でのキャラ向きチェック用 00:左側 80:右側
+				sway_status = base + ram.obj.sway_status, -- 80:奥ライン 1:奥へ移動中 82:手前へ移動中 0:手前
+				life        = base + ram.obj.life,        -- 体力
+				pow         = base + 0xBC,                -- パワーアドレス
+				hurt_state  = base + 0xE4,                -- やられ状態 ラインずらさない状態用
+				stun_limit  = ram.player[i].stun_limit,   -- 最大気絶値
+				char        = ram.player[i].char,         -- キャラID
+				color       = ram.player[i].color,        -- カラー A=0x00 D=0x01
+				stun        = ram.player[i].stun,         -- 現在気絶値
+				stun_timer  = ram.player[i].stun_timer,   -- 気絶値ゼロ化までの残フレーム数
 				key         = {
 				reg_pcnt    = p1 and 0x300000 or 0x340000, -- キー入力 REG_P1CNT or REG_P2CNT アドレス
 				reg_st_b    = 0x380000,        -- キー入力 REG_STATUS_B アドレス
@@ -2406,7 +2405,7 @@ rbff2.startplugin  = function()
 					p.kaiserwave[pc] = now()
 				end
 			end,
-			[ram.player[i].combo_count] = function(data) -- 一時的なコンボ数
+			[ram.player[i].combo_count] = function(data)   -- 一時的なコンボ数
 				if p.no_hit_limit > 0 and data >= p.no_hit_limit - 1 then
 					p.no_hit = true
 				elseif p.op.flag_c4 == 0 and p.op.flag_c8 == 0 then
@@ -2414,12 +2413,12 @@ rbff2.startplugin  = function()
 				end
 				p.update_tmp_combo(data)
 			end,
-			[ram.player[i].last_combo] = function(data) p.last_combo = data end, -- 最近のコンボ数
-			[ram.player[i].knockback4] = function(data) p.konck_back4 = data end, -- 1ならやられ中(投げ技は反映されない)
+			[ram.player[i].last_combo] = function(data) p.last_combo = data end,    -- 最近のコンボ数
+			[ram.player[i].knockback4] = function(data) p.konck_back4 = data end,    -- 1ならやられ中(投げ技は反映されない)
 			--[p1 and 0x10B4EA or 0x10B4E9] = function(data) p.tmp_combo2 = data end,  -- 一時的なコンボ数-1
 			--[p1 and 0x10B4F0 or 0x10B4EF] = function(data) p.max_combo = data end, -- 最大コンボ数
-			[ram.player[i].stun_limit] = function(data) p.stun_limit = data end, -- 最大気絶値
-			[ram.player[i].stun] = function(data) p.hit_stun = data end, -- 現在気絶値
+			[p.addr.stun_limit] = function(data) p.stun_limit = data end,           -- 最大気絶値
+			[p.addr.stun] = function(data) p.hit_stun = data end,                 -- 現在気絶値
 			[p.addr.key.on1f] = function(data, ret)
 				local q = p
 				q = global.hookp[i] or q
@@ -2715,7 +2714,7 @@ rbff2.startplugin  = function()
 				p.inertia_frc = ut.int16tofloat(data)
 			end, -- 慣性移動量の小数部
 			[0xE6] = function(data) p.on_hit_any = now() + 1 end,                                                        -- 0xE6か0xE7 打撃か当身でフラグが立つ
-			[ram.player[i].stun_timer] = function(data) p.hit_stun_timer = data end,                                  -- 気絶値ゼロ化までの残フレーム数
+			[p.addr.stun_timer] = function(data) p.hit_stun_timer = data end,                                            -- 気絶値ゼロ化までの残フレーム数
 		}
 		local nohit                = function(data, ret) if get_object_by_reg("A4", {}).no_hit then ret.value = 0x311C end end -- 0x0001311Cの後半を返す
 		p.rp16                     = {
@@ -3002,8 +3001,8 @@ rbff2.startplugin  = function()
 			--[0x107C1F] = function(data) global.skip_frame3 = data ~= 0 end, -- 潜在能力強制停止
 		},
 		wp16 = {
-			[mem.stage_base_addr + screen.offset_x] = function(data) screen.left = data + scaled_scr.width  end,
-			[mem.stage_base_addr + screen.offset_y] = function(data) screen.top  = data + scaled_scr.height end,
+			[ram.stage.base + screen.offset_x] = function(data) screen.left = data + scaled_scr.width  end,
+			[ram.stage.base + screen.offset_y] = function(data) screen.top  = data + scaled_scr.height end,
 			[{ addr = ram.game.stage_variation, filter = 0xF368 }] = function(data, ret)
 				if global.next_stg3 == 2 then ret.value = 2 end -- 双角ステージの雨バリエーション指定用
 			end,
@@ -3025,8 +3024,8 @@ rbff2.startplugin  = function()
 				if global.proceed_cpu then return end -- 通常CPU戦では無視する
 				ret.value = 1             -- 双角ステージの雨バリエーション時でも1ラウンド相当の前処理を行う
 			end,
-			[mem.stage_base_addr + 0x46] = function(data, ret) if global.fix_scr_top > 1 then ret.value = data + global.fix_scr_top_20 end end,
-			[mem.stage_base_addr + 0xA4] = function(data, ret) if global.fix_scr_top > 1 then ret.value = data + global.fix_scr_top_20 end end,
+			[ram.stage.base + 0x46] = function(data, ret) if global.fix_scr_top > 1 then ret.value = data + global.fix_scr_top_20 end end,
+			[ram.stage.base + 0xA4] = function(data, ret) if global.fix_scr_top > 1 then ret.value = data + global.fix_scr_top_20 end end,
 			[{ addr = ram.game.skip_frame1, filter = { 0x24C5E, 0x24CE2 } }] = function(data) global.skip_frame1 = data ~= 0 end, -- 潜在能力強制停止
 		},
 		rp32 = {
@@ -3045,7 +3044,7 @@ rbff2.startplugin  = function()
 			[ram.game.round_phase] = function(data, ret)
 				if ut.tstb(global.hide, hide_options.meters, true) and data == 0x38 then  -- ゲージのFIX非表示
 					ret.value = 0x0
-					mem.w08(ram.backup.aes_time, 0x3)                                                -- 3にしないと0x107C2Aのカウントが進まなくなる
+					mem.w08(ram.backup.aes_time, 0x3)                                     -- 3にしないと0x107C2Aのカウントが進まなくなる
 				end
 				if ut.tstb(global.hide, hide_options.background, true) and mem.r08(ram.game.round_phase) > 0 then -- 背景消し
 					mem.w08(ram.video.bg_layers, 0x00)
@@ -3478,8 +3477,8 @@ rbff2.startplugin  = function()
 				w16 = {},
 				w32 = {
 					[ram.player[1].base + ram.obj.x] = mem.r32(ram.player[1].base + ram.obj.x), -- 1P X
-					[ram.player[1].base + ram.obj.y] = mem.r32(ram.player[1].base + ram.obj.y), -- 1P Y
 					[ram.player[1].base + ram.obj.z] = mem.r32(ram.player[1].base + ram.obj.z), -- 1P Z
+					[ram.player[1].base + ram.obj.y] = mem.r32(ram.player[1].base + ram.obj.y), -- 1P Y
 				}
 			},
 			p2 = {
@@ -3491,8 +3490,8 @@ rbff2.startplugin  = function()
 				w16 = {},
 				w32 = {
 					[ram.player[2].base + ram.obj.x] = mem.r32(ram.player[2].base + ram.obj.x), -- 2P X
-					[ram.player[2].base + ram.obj.y] = mem.r32(ram.player[2].base + ram.obj.y), -- 2P X
-					[ram.player[2].base + ram.obj.z] = mem.r32(ram.player[2].base + ram.obj.z), -- 2P X
+					[ram.player[2].base + ram.obj.z] = mem.r32(ram.player[2].base + ram.obj.z), -- 2P Z
+					[ram.player[2].base + ram.obj.y] = mem.r32(ram.player[2].base + ram.obj.y), -- 2P Y
 				}
 			},
 			stg = {
@@ -3502,8 +3501,8 @@ rbff2.startplugin  = function()
 				},
 				w32 = {
 					[ram.stage.x] = mem.r32(ram.stage.x), -- ステージ X
-					[ram.stage.y] = mem.r32(ram.stage.y), -- ステージ Y
 					[ram.stage.z] = mem.r32(ram.stage.z), -- ステージ Z
+					[ram.stage.y] = mem.r32(ram.stage.y), -- ステージ Y
 					[ram.stage.w2c] = mem.r32(ram.stage.w2c), -- ステージ
 					[ram.stage.w30] = mem.r32(ram.stage.w30), -- ステージ
 					[ram.stage.w34] = mem.r32(ram.stage.w34), -- ステージ
@@ -9090,10 +9089,10 @@ rbff2.startplugin  = function()
 		local col = menu.main.pos.col
 
 		-- メニューの更新
-		col[9] = math.min(math.max(mem.r08(ram.player[1].char), 1), #menu.labels.chars)
-		col[10] = math.min(math.max(mem.r08(ram.player[2].char), 1), #menu.labels.chars)
-		col[11] = math.min(math.max(mem.r08(ram.player[1].color) + 1, 1), 2)
-		col[12] = math.min(math.max(mem.r08(ram.player[2].color) + 1, 1), 2)
+		col[9] = math.min(math.max(mem.r08(players[1].addr.char), 1), #menu.labels.chars)
+		col[10] = math.min(math.max(mem.r08(players[2].addr.char), 1), #menu.labels.chars)
+		col[11] = math.min(math.max(mem.r08(players[1].addr.color) + 1, 1), 2)
+		col[12] = math.min(math.max(mem.r08(players[2].addr.color) + 1, 1), 2)
 
 		menu.reset_pos = false
 
@@ -10159,8 +10158,8 @@ rbff2.startplugin  = function()
 		local _0x10E043        = mem.r08(ram.backup.pause)
 		local round_no         = mem.r16(ram.game.stage_variation)
 		local _0x1041D0        = mem.r16(ram.game.sub_scene)
-		local life_p1          = mem.r08(ram.player[1].base + ram.obj.life)
-		local life_p2          = mem.r08(ram.player[2].base + ram.obj.life)
+		local life_p1          = mem.r08(players[1].addr.life)
+		local life_p2          = mem.r08(players[2].addr.life)
 		-- プレイヤーセレクト中かどうかの判定
 		local in_player_select = round_no == 0 and _0x1041D0 == 0xA and _0x100701 == 0x10B and (_0x107C22 == 0 or _0x107C22 == 0x55) and _0x10FDAF == 2 and _0x10FDB6 ~= 0 and _0x10E043 == 0
 		-- if in_player_select then ut.printf("%X %X %X %X %X %X %X %X %X", round_no, _0x1041D0, _0x100701, _0x107C22, _0x10FDAF, _0x10FDB6, _0x10E043, life_p1, life_p2) end

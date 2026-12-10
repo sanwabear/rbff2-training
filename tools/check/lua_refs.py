@@ -12,6 +12,7 @@ from pathlib import Path
 from luaparser import ast
 from luaparser import astnodes as A
 
+from known_exceptions import NON_ADDRESS_FIELDS, NON_ADDRESS_TABLES
 from m68k_refs import AbsTarget, StructTarget, Target
 from rom_image import P1_SIZE
 
@@ -20,9 +21,8 @@ STRUCT_OFFSET_MAX = 0xFF
 ROM_WRITE_SIZES = {"wd08": 1, "wd16": 2, "wd32": 4}
 WORK_RAM = range(0x100000, 0x110000)
 RAM_TABLE_NAME = "ram"
-# 技の状態の値（data.lua の estab と sdm_estab）は、ワーク RAM の番地と同じ範囲の値を持つが番地ではない。
-NON_ADDRESS_FIELDS = frozenset(("estab",))
-NON_ADDRESS_TABLES = frozenset(("sdm_estab",))
+# ram.player[i].x のように添字で引く要素を、名前の上では player[].x と表す。
+LIST_MARK = "[]"
 COMPARE_OPS = (A.EqToOp, A.NotEqToOp, A.LessThanOp, A.LessOrEqThanOp, A.GreaterThanOp, A.GreaterOrEqThanOp)
 # Lua は 004114 を10進数の4114と読む。16進数の 0x の書き忘れを疑う。
 LEADING_ZERO_DECIMAL = re.compile(r"0\d+")
@@ -137,33 +137,48 @@ def _addr_tables(lua: LuaFile) -> list[dict[str, A.Node]]:
     return tables
 
 
-def _ram_player_field(value: A.Node) -> str | None:
-    """ram.player[添字].x の形なら、フィールド名 x を返す。"""
-    if not (isinstance(value, A.Index) and isinstance(value.idx, A.Name) and value.notation == A.IndexNotation.DOT):
-        return None
-    player = value.value
-    if isinstance(player, A.Index) and player.notation == A.IndexNotation.SQUARE:
-        if _chain(player.value) == [RAM_TABLE_NAME, "player"]:
-            return value.idx.id
+def _ram_key(node: A.Node) -> str | None:
+    """ram.a.b を "a.b" に、ram.player[添字].x を "player[].x" にする。ram の参照でなければ None を返す。"""
+    if isinstance(node, A.Index) and node.notation == A.IndexNotation.DOT and isinstance(node.idx, A.Name):
+        inner = node.value
+        if isinstance(inner, A.Index) and inner.notation == A.IndexNotation.SQUARE:
+            head = _chain(inner.value)
+            if head and head[0] == RAM_TABLE_NAME and len(head) > 1:
+                return ".".join(head[1:]) + LIST_MARK + "." + node.idx.id
+            return None
+    chain = _chain(node)
+    if chain and chain[0] == RAM_TABLE_NAME and len(chain) > 1:
+        return ".".join(chain[1:])
     return None
+
+
+def ram_lookup(key: str, ram_names: dict[str, int]) -> tuple[int, ...] | None:
+    """名前を番地にする。player[].x は全要素の番地の組を返し、x を持たない要素が一つでもあれば None を返す。"""
+    if LIST_MARK not in key:
+        addr = ram_names.get(key)
+        return None if addr is None else (addr,)
+    table, field = key.split(LIST_MARK + ".", 1)
+    indexes = sorted({int(name[len(table) + 1:].split(".", 1)[0]) for name in ram_names if name.startswith(table + ".")})
+    addrs = tuple(ram_names.get(f"{table}.{n}.{field}") for n in indexes)
+    return None if not addrs or None in addrs else addrs
 
 
 def _target_of_value(value: A.Node, ram_names: dict[str, int]) -> Target | None:
     if (number := _int(value)) is not None:
         return StructTarget(number) if number <= STRUCT_OFFSET_MAX else AbsTarget((number,))
-    if isinstance(value, A.AddOp) and _chain(value.left) == ["base"] and (offset := _int(value.right)) is not None:
-        return StructTarget(offset)
+    # base + オフセット（数値か ram.obj.x）
+    if isinstance(value, A.AddOp) and _chain(value.left) == ["base"]:
+        offset = _int(value.right)
+        if offset is None and (key := _ram_key(value.right)) is not None:
+            offsets = ram_lookup(key, ram_names)
+            offset = offsets[0] if offsets and len(offsets) == 1 else None
+        return None if offset is None else StructTarget(offset)
     # p1 and 1P の番地 or 2P の番地
     if (pair := _ternary_ints(value)) is not None:
         return AbsTarget(pair)
-    # ram.player[i].x は、1P と 2P の番地の組である。
-    if (name := _ram_player_field(value)) is not None:
-        addrs = tuple(ram_names.get(f"player.{n}.{name}") for n in (1, 2))
-        return None if None in addrs else AbsTarget(addrs)
-    chain = _chain(value)
-    if chain and chain[0] == RAM_TABLE_NAME:
-        addr = ram_names.get(".".join(chain[1:]))
-        return None if addr is None else AbsTarget((addr,))
+    if (key := _ram_key(value)) is not None:
+        addrs = ram_lookup(key, ram_names)
+        return None if addrs is None else AbsTarget(addrs)
     return None
 
 
@@ -177,7 +192,7 @@ def _lookup(fields: dict[str, A.Node], path: list[str]) -> A.Node | None:
     return value
 
 
-def load_ram_names(path: Path) -> dict[str, int]:
+def load_ram_names(lua: LuaFile) -> dict[str, int]:
     """ram.lua の表を、ドット区切りの名前（game.vs_mode、player.1.char など）と番地の対応にする。"""
     names: dict[str, int] = {}
 
@@ -193,7 +208,7 @@ def load_ram_names(path: Path) -> dict[str, int]:
             elif (number := _int(field.value)) is not None:
                 names[f"{prefix}{name}"] = number
 
-    for node in LuaFile(path).nodes(A.LocalAssign):
+    for node in lua.nodes(A.LocalAssign):
         for target, value in zip(node.targets, node.values):
             if isinstance(target, A.Name) and target.id == RAM_TABLE_NAME and isinstance(value, A.Table):
                 walk(value, "")
@@ -206,7 +221,7 @@ def _resolve_addr(node: A.Node, addr_tables: list[dict[str, A.Node]], ram_names:
     数値と ram.x.y の形はそのまま解決する。p.addr.x の形は、x を持つすべての addr 表で同じ番地に解決できる場合に限る。
     """
     chain = _chain(node)
-    if not chain or chain[0] == RAM_TABLE_NAME or "addr" not in chain:
+    if _ram_key(node) is not None or not chain or "addr" not in chain:
         return _target_of_value(node, ram_names)
     path = chain[chain.index("addr") + 1:]
     values = [v for table in addr_tables if (v := _lookup(table, path)) is not None]
@@ -258,18 +273,24 @@ def _rom_write_value(value: A.Node) -> tuple[str, tuple[int, ...]]:
     return "expression", ()
 
 
+def _rom_write_size(call: A.Call) -> int | None:
+    """mem.wd08/wd16/wd32(番地, 値) の呼び出しなら、書き込むバイト数を返す。"""
+    func = _chain(call.func)
+    if func is None or len(func) != 2 or func[0] != "mem" or len(call.args) != 2:
+        return None
+    return ROM_WRITE_SIZES.get(func[1])
+
+
 def extract_rom_writes(lua: LuaFile) -> list[RomWrite]:
     """mem.wd08/wd16/wd32 で ROM の範囲に書き込む呼び出しを取り出す。"""
     writes: list[RomWrite] = []
     for call in lua.nodes(A.Call):
-        func = _chain(call.func)
-        if func is None or len(func) != 2 or func[0] != "mem" or func[1] not in ROM_WRITE_SIZES:
-            continue
-        addr = _int(call.args[0]) if len(call.args) == 2 else None
+        size = _rom_write_size(call)
+        addr = _int(call.args[0]) if size else None
         if addr is None or addr >= P1_SIZE:
             continue
         form, candidates = _rom_write_value(call.args[1])
-        writes.append(RomWrite(lua.name, call.line, addr, ROM_WRITE_SIZES[func[1]], candidates, form))
+        writes.append(RomWrite(lua.name, call.line, addr, size, candidates, form))
     return writes
 
 
@@ -316,8 +337,7 @@ def _non_address_numbers(lua: LuaFile) -> set[int]:
             excluded |= {id(n) for n in _numbers_in(node)}
     # mem.wd08/wd16/wd32 の書き込む値は、ROM に書く機械語やデータである。
     for call in lua.nodes(A.Call):
-        func = _chain(call.func)
-        if func and len(func) == 2 and func[0] == "mem" and func[1] in ROM_WRITE_SIZES and len(call.args) == 2:
+        if _rom_write_size(call):
             excluded |= {id(n) for n in _numbers_in(call.args[1])}
     return excluded
 
@@ -333,17 +353,13 @@ def extract_ram_literals(lua: LuaFile) -> list[Unresolved]:
 
 def extract_unknown_ram_names(lua: LuaFile, ram_names: dict[str, int]) -> list[Unresolved]:
     """ram.lua に存在しない名前（ram.game.freez など）の参照を取り出す。Lua では nil になり、実行時まで気づけない。"""
-    known = set(ram_names)
+    tables = set()
     for name in ram_names:
         parts = name.split(".")
-        known |= {".".join(parts[:i]) for i in range(1, len(parts))}
+        tables |= {".".join(parts[:i]) for i in range(1, len(parts))}
     unknown = []
     for node in lua.nodes(A.Index):
-        if (field := _ram_player_field(node)) is not None:
-            if f"player.1.{field}" not in known:
-                unknown.append(Unresolved(lua.name, node.line, f"ram.player[].{field} は ram.lua にない"))
-            continue
-        chain = _chain(node)
-        if chain and chain[0] == RAM_TABLE_NAME and ".".join(chain[1:]) not in known:
-            unknown.append(Unresolved(lua.name, node.line, f"{'.'.join(chain)} は ram.lua にない"))
+        key = _ram_key(node)
+        if key is not None and key not in tables and ram_lookup(key, ram_names) is None:
+            unknown.append(Unresolved(lua.name, node.line, f"ram.{key} は ram.lua にない"))
     return unknown

@@ -19,7 +19,6 @@
 --LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 --OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 --SOFTWARE.
-local gm                       = {}
 -- ワーク RAM の番地（AES 版 rbff2h）
 -- 役割を確かめられない番地は、名前の末尾を番地の下位桁にし、コメントに「要確認」と書く。
 local ram = {
@@ -58,8 +57,8 @@ local ram = {
 	-- プレイヤー構造体の先頭からのオフセット
 	obj       = {
 		x           = 0x20, -- X座標
-		y           = 0x24, -- Y座標
-		z           = 0x28, -- Z座標
+		z           = 0x24, -- Z座標（ライン 24:メイン 40:スウェー）
+		y           = 0x28, -- Y座標（高さ）
 		dir         = 0x58, -- 向き
 		cmd_side    = 0x86, -- コマンド入力でのキャラ向きチェック用 00:左側 80:右側
 		sway_status = 0x89, -- ライン状態 80:奥ライン 1:奥へ移動中 82:手前へ移動中 0:手前
@@ -68,8 +67,8 @@ local ram = {
 	stage     = {
 		base = 0x100E00, -- ステージの構造体の先頭
 		x    = 0x100E20, -- ステージ X
-		y    = 0x100E24, -- ステージ Y
-		z    = 0x100E28, -- ステージ Z
+		z    = 0x100E24, -- ステージ Z
+		y    = 0x100E28, -- ステージ Y
 		w2c  = 0x100E2C, -- 要確認
 		w30  = 0x100E30, -- 要確認
 		w34  = 0x100E34, -- 要確認
