@@ -19,16 +19,15 @@
 --LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 --OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 --SOFTWARE.
--- rbff2.lua から new(deps) で生成する。deps には REQUIRED の変数を渡す。
+local ut  = require("rbff2training/util")
+local db  = require("rbff2training/data")
+-- フレーム情報のテキスト。rbff2.lua の startplugin から new(deps) で生成する。
 local M = {}
 
-local REQUIRED = { "db", "frame_attack_types", "frame_meter", "global", "ut" }
-
 M.new = function(deps)
-	for _, dep in ipairs(REQUIRED) do
-		assert(deps[dep] ~= nil, "frame_txt.new: deps." .. dep .. " is required")
-	end
-	local db, frame_attack_types, frame_meter, global, ut = deps.db, deps.frame_attack_types, deps.frame_meter, deps.global, deps.ut
+	local frame_meter, global = ut.take_deps("frame_txt", deps,
+		"frame_meter", "global")
+	local frame_attack_types = db.frame_attack_types
 
 	local frame_txt = {
 		buf = {

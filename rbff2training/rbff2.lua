@@ -389,10 +389,7 @@ rbff2.startplugin  = function()
 	-- プログラム改変 romhack
 	local mod = require("rbff2training/mod").new({
 		base_path = base_path,
-		db = db,
-		mem = mem,
 		pgm = pgm,
-		ut = ut,
 	})
 	local in_match             = false -- 対戦画面のときtrue
 	local in_player_select     = false -- プレイヤー選択画面のときtrue
@@ -3566,28 +3563,21 @@ rbff2.startplugin  = function()
 			end
 		end
 	end
-	--
 	local frame_meter = require("rbff2training/frame_meter").new({
 		border_box = border_box,
 		border_waku = border_waku,
-		db = db,
 		draw_text = draw_text,
-		frame_attack_types = frame_attack_types,
 		get_line_height = get_line_height,
 		get_string_width = get_string_width,
 		global = global,
 		players = players,
 		scr = scr,
 		screen = screen,
-		ut = ut,
 	})
 
 	local frame_txt = require("rbff2training/frame_txt").new({
-		db = db,
-		frame_attack_types = frame_attack_types,
 		frame_meter = frame_meter,
 		global = global,
-		ut = ut,
 	})
 
 	-- 技データのIDかフラグから技データを返す
@@ -4347,8 +4337,7 @@ rbff2.startplugin  = function()
 		end
 	end
 
-	-- ランダム抽出システム（完全仕様準拠版）
-	local rnd_picker = require("rbff2training/rnd_picker").new({ ut = ut })
+	local rnd_picker = require("rbff2training/rnd_picker")
 
 	tra_sub.reload_combo = function(p)
 		if p.combo_log > 1 then ut.printf("         [FSM][-] P%s RELOAD", p.num) end

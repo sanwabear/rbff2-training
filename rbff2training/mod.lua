@@ -19,17 +19,16 @@
 --LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 --OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 --SOFTWARE.
+local ut  = require("rbff2training/util")
+local db  = require("rbff2training/data")
+local mem = require("rbff2training/mem")
 local ram = require("rbff2training/ram")
--- rbff2.lua から new(deps) で生成する。deps には REQUIRED の変数を渡す。
+-- ROM を書き換える関数群（romhack）。rbff2.lua の startplugin から new(deps) で生成する。
 local M = {}
 
-local REQUIRED = { "base_path", "db", "mem", "pgm", "ut" }
-
 M.new = function(deps)
-	for _, dep in ipairs(REQUIRED) do
-		assert(deps[dep] ~= nil, "mod.new: deps." .. dep .. " is required")
-	end
-	local base_path, db, mem, pgm, ut = deps.base_path, deps.db, deps.mem, deps.pgm, deps.ut
+	local base_path, pgm = ut.take_deps("mod", deps,
+		"base_path", "pgm")
 
 	local mod                  = {
 		p1_patch       = function()

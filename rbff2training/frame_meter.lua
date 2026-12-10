@@ -19,16 +19,15 @@
 --LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 --OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 --SOFTWARE.
--- rbff2.lua から new(deps) で生成する。deps には REQUIRED の変数を渡す。
+local ut  = require("rbff2training/util")
+local db  = require("rbff2training/data")
+-- フレームメーター。rbff2.lua の startplugin から new(deps) で生成する。
 local M = {}
 
-local REQUIRED = { "border_box", "border_waku", "db", "draw_text", "frame_attack_types", "get_line_height", "get_string_width", "global", "players", "scr", "screen", "ut" }
-
 M.new = function(deps)
-	for _, dep in ipairs(REQUIRED) do
-		assert(deps[dep] ~= nil, "frame_meter.new: deps." .. dep .. " is required")
-	end
-	local border_box, border_waku, db, draw_text, frame_attack_types, get_line_height, get_string_width, global, players, scr, screen, ut = deps.border_box, deps.border_waku, deps.db, deps.draw_text, deps.frame_attack_types, deps.get_line_height, deps.get_string_width, deps.global, deps.players, deps.scr, deps.screen, deps.ut
+	local border_box, border_waku, draw_text, get_line_height, get_string_width, global, players, scr, screen = ut.take_deps("frame_meter", deps,
+		"border_box", "border_waku", "draw_text", "get_line_height", "get_string_width", "global", "players", "scr", "screen")
+	local frame_attack_types = db.frame_attack_types
 
 	local frame_meter               = {
 		limit = global.frame_meter_limit,

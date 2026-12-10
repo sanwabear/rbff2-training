@@ -687,5 +687,16 @@ print_table = function(t, indent, enc)
 end
 ut.print_table = function(t, enc) print_table(t, nil, enc) end
 
+-- 分割したモジュールの new(deps) で、必要な依存を名前の順に取り出す。渡し忘れはモジュール名付きのエラーで止める。
+ut.take_deps = function(module_name, deps, ...)
+	local names = { ... }
+	local values = {}
+	for i, name in ipairs(names) do
+		if deps[name] == nil then error(module_name .. ".new: deps." .. name .. " is required", 2) end
+		values[i] = deps[name]
+	end
+	return table.unpack(values, 1, #names)
+end
+
 print("util loaded")
 return ut
