@@ -1,0 +1,2 @@
+capstone==5.0.9
+luaparser==4.2.0
