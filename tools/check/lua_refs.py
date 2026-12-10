@@ -18,6 +18,12 @@ from rom_image import P1_SIZE
 # mem.lua の load_memory_tap は、$FF 以下の番地をプレイヤー構造体の先頭からのオフセットとして扱う。
 STRUCT_OFFSET_MAX = 0xFF
 ROM_WRITE_SIZES = {"wd08": 1, "wd16": 2, "wd32": 4}
+WORK_RAM = range(0x100000, 0x110000)
+RAM_TABLE_NAME = "ram"
+# 技の状態の値（data.lua の estab と sdm_estab）は、ワーク RAM の番地と同じ範囲の値を持つが番地ではない。
+NON_ADDRESS_FIELDS = frozenset(("estab",))
+NON_ADDRESS_TABLES = frozenset(("sdm_estab",))
+COMPARE_OPS = (A.EqToOp, A.NotEqToOp, A.LessThanOp, A.LessOrEqThanOp, A.GreaterThanOp, A.GreaterOrEqThanOp)
 # Lua は 004114 を10進数の4114と読む。16進数の 0x の書き忘れを疑う。
 LEADING_ZERO_DECIMAL = re.compile(r"0\d+")
 
@@ -131,7 +137,18 @@ def _addr_tables(lua: LuaFile) -> list[dict[str, A.Node]]:
     return tables
 
 
-def _target_of_value(value: A.Node) -> Target | None:
+def _ram_player_field(value: A.Node) -> str | None:
+    """ram.player[添字].x の形なら、フィールド名 x を返す。"""
+    if not (isinstance(value, A.Index) and isinstance(value.idx, A.Name) and value.notation == A.IndexNotation.DOT):
+        return None
+    player = value.value
+    if isinstance(player, A.Index) and player.notation == A.IndexNotation.SQUARE:
+        if _chain(player.value) == [RAM_TABLE_NAME, "player"]:
+            return value.idx.id
+    return None
+
+
+def _target_of_value(value: A.Node, ram_names: dict[str, int]) -> Target | None:
     if (number := _int(value)) is not None:
         return StructTarget(number) if number <= STRUCT_OFFSET_MAX else AbsTarget((number,))
     if isinstance(value, A.AddOp) and _chain(value.left) == ["base"] and (offset := _int(value.right)) is not None:
@@ -139,6 +156,14 @@ def _target_of_value(value: A.Node) -> Target | None:
     # p1 and 1P の番地 or 2P の番地
     if (pair := _ternary_ints(value)) is not None:
         return AbsTarget(pair)
+    # ram.player[i].x は、1P と 2P の番地の組である。
+    if (name := _ram_player_field(value)) is not None:
+        addrs = tuple(ram_names.get(f"player.{n}.{name}") for n in (1, 2))
+        return None if None in addrs else AbsTarget(addrs)
+    chain = _chain(value)
+    if chain and chain[0] == RAM_TABLE_NAME:
+        addr = ram_names.get(".".join(chain[1:]))
+        return None if addr is None else AbsTarget((addr,))
     return None
 
 
@@ -152,20 +177,44 @@ def _lookup(fields: dict[str, A.Node], path: list[str]) -> A.Node | None:
     return value
 
 
-def _resolve_addr(node: A.Node, addr_tables: list[dict[str, A.Node]]) -> Target | None:
-    """addr の値を番地にする。p.addr.x の形は、x を持つすべての addr 表で同じ番地に解決できる場合に限る。"""
-    if isinstance(node, A.Number):
-        return _target_of_value(node)
+def load_ram_names(path: Path) -> dict[str, int]:
+    """ram.lua の表を、ドット区切りの名前（game.vs_mode、player.1.char など）と番地の対応にする。"""
+    names: dict[str, int] = {}
+
+    def walk(table: A.Table, prefix: str) -> None:
+        position = 0
+        for field in table.fields:
+            name = _field_name(field)
+            if name is None:
+                position += 1
+                name = str(position)
+            if isinstance(field.value, A.Table):
+                walk(field.value, f"{prefix}{name}.")
+            elif (number := _int(field.value)) is not None:
+                names[f"{prefix}{name}"] = number
+
+    for node in LuaFile(path).nodes(A.LocalAssign):
+        for target, value in zip(node.targets, node.values):
+            if isinstance(target, A.Name) and target.id == RAM_TABLE_NAME and isinstance(value, A.Table):
+                walk(value, "")
+    return names
+
+
+def _resolve_addr(node: A.Node, addr_tables: list[dict[str, A.Node]], ram_names: dict[str, int]) -> Target | None:
+    """addr の値を番地にする。
+
+    数値と ram.x.y の形はそのまま解決する。p.addr.x の形は、x を持つすべての addr 表で同じ番地に解決できる場合に限る。
+    """
     chain = _chain(node)
-    if not chain or "addr" not in chain:
-        return None
+    if not chain or chain[0] == RAM_TABLE_NAME or "addr" not in chain:
+        return _target_of_value(node, ram_names)
     path = chain[chain.index("addr") + 1:]
     values = [v for table in addr_tables if (v := _lookup(table, path)) is not None]
-    targets = {_target_of_value(v) for v in values}
+    targets = {_target_of_value(v, ram_names) for v in values}
     return targets.pop() if len(targets) == 1 else None
 
 
-def extract_filters(lua: LuaFile) -> tuple[list[FilterRef], list[Unresolved]]:
+def extract_filters(lua: LuaFile, ram_names: dict[str, int]) -> tuple[list[FilterRef], list[Unresolved]]:
     """[{ addr = ..., filter = ... }] = コールバック の形のタップ定義から、番地と PC の組を取り出す。"""
     addr_tables = _addr_tables(lua)
     refs: list[FilterRef] = []
@@ -182,7 +231,7 @@ def extract_filters(lua: LuaFile) -> tuple[list[FilterRef], list[Unresolved]]:
             continue
         addr_number = _int(spec["addr"])
         addr_expr = _source(spec["addr"]) if addr_number is None else f"0x{addr_number:X}"
-        target = _resolve_addr(spec["addr"], addr_tables)
+        target = _resolve_addr(spec["addr"], addr_tables, ram_names)
         refs.extend(FilterRef(lua.name, field.line, addr_expr, target, pc) for pc in pcs)
     return refs, unresolved
 
@@ -245,3 +294,56 @@ def extract_leading_zero_literals(lua: LuaFile) -> list[Unresolved]:
     return [Unresolved(lua.name, n.line, f"先頭が 0 の10進数 {n.first_token.text}（0x の書き忘れの疑い）")
             for n in lua.nodes(A.Number)
             if n.first_token is not None and LEADING_ZERO_DECIMAL.fullmatch(n.first_token.text)]
+
+
+def _numbers_in(node: A.Node) -> list[A.Number]:
+    return [n for n in ast.walk(node) if isinstance(n, A.Number)]
+
+
+def _non_address_numbers(lua: LuaFile) -> set[int]:
+    """ワーク RAM の範囲の値でも番地ではない数値リテラル（の id）を集める。"""
+    excluded: set[int] = set()
+    for field in lua.nodes(A.Field):
+        if _field_name(field) in NON_ADDRESS_FIELDS:
+            excluded |= {id(n) for n in _numbers_in(field.value)}
+    for node in lua.nodes(A.LocalAssign, A.Assign):
+        for target, value in zip(node.targets, node.values):
+            if isinstance(target, A.Name) and target.id in NON_ADDRESS_TABLES:
+                excluded |= {id(n) for n in _numbers_in(value)}
+    # pc との比較（0x100000 < pc など）は、ROM の範囲の判定である。
+    for node in lua.nodes(*COMPARE_OPS):
+        if _is_pc(node.left) or _is_pc(node.right):
+            excluded |= {id(n) for n in _numbers_in(node)}
+    # mem.wd08/wd16/wd32 の書き込む値は、ROM に書く機械語やデータである。
+    for call in lua.nodes(A.Call):
+        func = _chain(call.func)
+        if func and len(func) == 2 and func[0] == "mem" and func[1] in ROM_WRITE_SIZES and len(call.args) == 2:
+            excluded |= {id(n) for n in _numbers_in(call.args[1])}
+    return excluded
+
+
+def extract_ram_literals(lua: LuaFile) -> list[Unresolved]:
+    """ram.lua の外にある、ワーク RAM の番地の16進数リテラルを取り出す。"""
+    excluded = _non_address_numbers(lua)
+    return [Unresolved(lua.name, n.line, f"ワーク RAM の番地 {n.first_token.text} を直書きしている（ram.lua の名前を使う）")
+            for n in lua.nodes(A.Number)
+            if id(n) not in excluded and n.first_token is not None
+            and n.first_token.text.lower().startswith("0x") and _int(n) in WORK_RAM]
+
+
+def extract_unknown_ram_names(lua: LuaFile, ram_names: dict[str, int]) -> list[Unresolved]:
+    """ram.lua に存在しない名前（ram.game.freez など）の参照を取り出す。Lua では nil になり、実行時まで気づけない。"""
+    known = set(ram_names)
+    for name in ram_names:
+        parts = name.split(".")
+        known |= {".".join(parts[:i]) for i in range(1, len(parts))}
+    unknown = []
+    for node in lua.nodes(A.Index):
+        if (field := _ram_player_field(node)) is not None:
+            if f"player.1.{field}" not in known:
+                unknown.append(Unresolved(lua.name, node.line, f"ram.player[].{field} は ram.lua にない"))
+            continue
+        chain = _chain(node)
+        if chain and chain[0] == RAM_TABLE_NAME and ".".join(chain[1:]) not in known:
+            unknown.append(Unresolved(lua.name, node.line, f"{'.'.join(chain)} は ram.lua にない"))
+    return unknown

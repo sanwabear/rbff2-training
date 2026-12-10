@@ -12,7 +12,8 @@ from pathlib import Path
 
 from known_exceptions import KNOWN_EXCEPTIONS
 from lua_refs import (FilterRef, LuaFile, PcRef, RomWrite, extract_filters, extract_ignore_a5_pcs,
-                      extract_leading_zero_literals, extract_pc_compares, extract_rom_writes)
+                      extract_leading_zero_literals, extract_pc_compares, extract_ram_literals, extract_rom_writes,
+                      extract_unknown_ram_names, load_ram_names)
 from m68k_refs import Decoder, StructTarget, Target
 from pat_file import parse_pat
 from rom_image import RomImage, load_p1, rom_zip_path
@@ -21,11 +22,13 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 LUA_DIR_ENV = "RBFF2_LUA_DIR"
 DEFAULT_LUA_DIR = REPO_ROOT / "rbff2training"
 PAT_GLOB = "patch/rom/rbff2h/*.pat"
+# ワーク RAM の番地は ram.lua だけに書く。
+RAM_FILE = "ram.lua"
 # rbff2.lua の [0xA5] タップは、db.ignore_a5_pc の PC からの書き込みを無視する。
 IGNORE_A5_TARGET = StructTarget(0xA5)
 
-LITERAL, PAT, FILTER, IGNORE_A5, ROM_WRITE, PC_COMPARE = (
-    "数値リテラル", ".pat", "filter", "ignore_a5_pc", "ROM 直接書き換え", "pc 比較")
+LITERAL, RAM_LITERAL, PAT, FILTER, IGNORE_A5, ROM_WRITE, PC_COMPARE = (
+    "数値リテラル", "RAM の番地", ".pat", "filter", "ignore_a5_pc", "ROM 直接書き換え", "pc 比較")
 NO_ROM = "ROM がないため照合を省略"
 
 
@@ -39,8 +42,8 @@ class CheckResult:
     skipped: str | None = None
 
 
-def check_literals(problems: list) -> CheckResult:
-    return CheckResult(LITERAL, failures=tuple(f"{p.file}:{p.line} {p.what}" for p in problems))
+def check_literals(name: str, problems: list) -> CheckResult:
+    return CheckResult(name, failures=tuple(f"{p.file}:{p.line} {p.what}" for p in problems))
 
 
 def check_pat(lua_dir: Path, rom: RomImage | None) -> CheckResult:
@@ -110,12 +113,21 @@ def _gather(files: Iterable[LuaFile], extract: Callable) -> list:
 
 def run(lua_dir: Path, rom: RomImage | None) -> list[CheckResult]:
     files = [LuaFile(path) for path in sorted(lua_dir.glob("*.lua"))]
+    ram_path = lua_dir / RAM_FILE
+    ram_names = load_ram_names(ram_path) if ram_path.is_file() else {}
     filter_refs, unresolved = [], []
     for lua in files:
-        refs, problems = extract_filters(lua)
+        refs, problems = extract_filters(lua, ram_names)
         filter_refs.extend(refs)
         unresolved.extend(f"{u.file}:{u.line} {u.what}" for u in problems)
-    results = [check_literals(_gather(files, extract_leading_zero_literals)), check_pat(lua_dir, rom)]
+    results = [
+        check_literals(LITERAL, _gather(files, extract_leading_zero_literals)),
+        check_literals(RAM_LITERAL, [
+            *_gather((f for f in files if f.name != RAM_FILE), extract_ram_literals),
+            *_gather(files, lambda lua: extract_unknown_ram_names(lua, ram_names)),
+        ]),
+        check_pat(lua_dir, rom),
+    ]
     if rom is None:
         results.append(CheckResult(FILTER, failures=tuple(unresolved), skipped=NO_ROM))
         results.extend(CheckResult(name, skipped=NO_ROM) for name in (IGNORE_A5, ROM_WRITE, PC_COMPARE))
