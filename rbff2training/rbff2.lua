@@ -2438,7 +2438,6 @@ rbff2.startplugin  = function()
 			[0x39E56] = function() return mem.rg("D0", 0xFF) end, -- 汎用
 			[0x45ADC] = function() return 0x14 end,      -- ブレイクスパイラルBR
 		}
-		local special_throw_addrs  = ut.get_hash_key(special_throws)
 		local add_throw_box        = function(p, box) p.throw_boxies[box.id] = box end
 		local extra_throw_callback = function(data)
 			if is_ready_match_p() then
@@ -2564,7 +2563,7 @@ rbff2.startplugin  = function()
 			--		if p.rvs_hook_wp then p.input_any(p.rvs_hook_wp, "[Reversal] 0x7E hook") end
 			--	end
 			--end, -- 動作切替、のけぞり確認用3(フェニックススルー)
-			[{ addr = 0x28, filter = ut.table_add_all(special_throw_addrs, { 0x6042A }) }] = extra_throw_callback,
+			[{ addr = 0x28, filter = { 0x45ADC, 0x6042A } }] = extra_throw_callback, -- 0x45ADC: ブレイクスパイラルBR、0x6042A: 空中投げ
 			[{ addr = 0x8A, filter = { 0x5A9A2, 0x5AB34 } }] = function(data)
 				local ret = nil
 				if p.dummy_wakeup == wakeup_type.sway then
@@ -2650,7 +2649,7 @@ rbff2.startplugin  = function()
 					--ut.printf("P%x PC=%x data=%s last_pow_up=%s combo_pow=%s", p.num, pc, data, p.last_pow_up, p.op.combo_pow)
 				end
 			end,
-			[{ addr = 0xCD, filter = special_throw_addrs }] = extra_throw_callback,
+			[{ addr = 0xCD, filter = { 0x39E56 } }] = extra_throw_callback, -- 0x39E56: 必殺投げ汎用
 			[{ addr = 0xD6, filter = 0x5A7B4 }] = function(data, ret)
 				if p.dummy_wakeup == wakeup_type.atk and p.char_data.wakeup then ret.value = 0x23 end -- 成立コマンド値を返す
 			end,
@@ -3054,7 +3053,7 @@ rbff2.startplugin  = function()
 			end,
 		},
 		rp08 = {
-			[{ addr = 0x107765, filter = { 0x40EE, 004114, 0x413A } }] = function(_, ret)
+			[{ addr = 0x107765, filter = { 0x40EE, 0x4114, 0x413A } }] = function(_, ret)
 				--local pc = mem.pc()
 				local a = mem.rg("A4", 0xFFFFFF)
 				local b = mem.r32(a + 0x8A)

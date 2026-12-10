@@ -2600,7 +2600,6 @@ end
 db.cmd_bytes        = cmd_bytes
 db.cmd_status_b     = cmd_status_b
 db.hook_cmd_types   = hook_cmd_types
-db.rvs_types        = rvs_types
 db.cmd_rev_masks    = cmd_rev_masks
 db.cmd_masks        = cmd_masks
 db.cmd_types        = cmd_types
