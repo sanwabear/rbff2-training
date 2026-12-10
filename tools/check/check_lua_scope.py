@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 from luaparser import ast
+from luaparser import astnodes as A
 
 from lua_scope import FunctionStats, GlobalRef, ScopeAnalyzer
 
@@ -31,12 +32,16 @@ LUA_STANDARD_GLOBALS = frozenset((
 ))
 # MAME が Lua プラグインに渡すグローバル変数。
 MAME_GLOBALS = frozenset(("emu", "manager"))
+# init.lua は、ignore_files に載っていない .lua ファイルを ROM 名ごとのスクリプトとして登録する。
+PLUGIN_PREFIX = "rbff2training/"
+INIT_FILE = "init.lua"
+IGNORE_TABLE = "ignore_files"
 ALLOWED_GLOBALS = LUA_STANDARD_GLOBALS | MAME_GLOBALS
 
 
-def analyze(path: Path) -> ScopeAnalyzer:
+def analyze(tree) -> ScopeAnalyzer:
     analyzer = ScopeAnalyzer()
-    analyzer.run(ast.parse(path.read_text(encoding="utf-8")))
+    analyzer.run(tree)
     return analyzer
 
 
@@ -58,6 +63,40 @@ def limit_failures(file: str, functions: list[FunctionStats]) -> list[str]:
         if f.upvalues > MAX_UPVALUES:
             failures.append(f"{file}:{f.line} {f.name} の上位値 {f.upvalues} 個が上限 {MAX_UPVALUES} を超える")
     return failures
+
+
+def _required_modules(tree) -> set[str]:
+    """require("rbff2training/x") で読み込むモジュールのファイル名（x.lua）を集める。"""
+    names = set()
+    for node in ast.walk(tree):
+        if (isinstance(node, A.Call) and isinstance(node.func, A.Name) and node.func.id == "require"
+                and node.args and isinstance(node.args[0], A.String)):
+            text = node.args[0].s if isinstance(node.args[0].s, str) else node.args[0].s.decode()
+            if text.startswith(PLUGIN_PREFIX):
+                names.add(text[len(PLUGIN_PREFIX):] + ".lua")
+    return names
+
+
+def _ignore_files(tree) -> set[str] | None:
+    for node in ast.walk(tree):
+        if isinstance(node, A.LocalAssign):
+            for target, value in zip(node.targets, node.values):
+                if isinstance(target, A.Name) and target.id == IGNORE_TABLE and isinstance(value, A.Table):
+                    return {f.key.s if isinstance(f.key.s, str) else f.key.s.decode()
+                            for f in value.fields if isinstance(f.key, A.String)}
+    return None
+
+
+def module_registration_failures(lua_dir: Path, trees: dict[str, object]) -> list[str]:
+    """require で読み込むモジュールが init.lua の ignore_files に載っているかを検査する。"""
+    if INIT_FILE not in trees:
+        return []
+    ignored = _ignore_files(trees[INIT_FILE])
+    if ignored is None:
+        return [f"{INIT_FILE}: {IGNORE_TABLE} が見つからない"]
+    required = set().union(*(_required_modules(tree) for tree in trees.values()))
+    return [f"{INIT_FILE}: {name} は require で読み込むモジュールだが {IGNORE_TABLE} にない（ROM 用スクリプトとして登録される）"
+            for name in sorted(required - ignored) if (lua_dir / name).is_file()]
 
 
 def compile_failures(paths: list[Path]) -> tuple[list[str], str | None]:
@@ -88,11 +127,13 @@ def main() -> int:
     print(f"Lua: {lua_dir}（{len(paths)} ファイル）")
     failures: list[str] = []
     rows: list[tuple[str, FunctionStats]] = []
+    trees = {path.name: ast.parse(path.read_text(encoding="utf-8")) for path in paths}
     for path in paths:
-        analyzer = analyze(path)
+        analyzer = analyze(trees[path.name])
         failures += global_failures(path.name, analyzer.globals)
         failures += limit_failures(path.name, analyzer.functions)
         rows += [(path.name, f) for f in analyzer.functions]
+    failures += module_registration_failures(lua_dir, trees)
     compile_errors, compile_skipped = compile_failures(paths)
     failures += compile_errors
 
