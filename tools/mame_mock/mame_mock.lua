@@ -289,7 +289,15 @@ M.new = function(opts)
 
 	local frame_number, current = 0, {}
 	ctl.frames[0] = current -- 最初の step より前の描画命令
-	local record = function(...) table.insert(current, table.pack(...)) end
+	-- trace_draw が真なら、描画命令の末尾に呼び出し元の「ファイル名:行番号」を付ける（原因の調査用）。
+	local record = function(...)
+		local cmd = table.pack(...)
+		if opts.trace_draw then
+			cmd.n = cmd.n + 1
+			cmd[cmd.n] = caller_location()
+		end
+		table.insert(current, cmd)
+	end
 	local screen = object("screen_dev", {
 		tag = ":screen",
 		width = SCREEN_WIDTH,

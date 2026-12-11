@@ -3,7 +3,7 @@
 -- Lua 5.4 は文字列のハッシュの種を起動時刻とアドレスから作るため、pairs の列挙順が実行ごとに変わる。
 -- 本モジュールは pairs を、キーを決まった順に並べてから列挙する関数に置き換える。
 -- 数値、文字列、真偽値はその値で並べ、表や関数は初めて列挙した順に振った番号で並べる。
--- reverse を真にすると逆順に列挙する。順序を変えて結果が変わるなら、プラグインは列挙順に依存している。
+-- reverse を真にすると逆順に列挙する。reverse に関数を渡すと、呼び出し元の「ファイル名:行番号」ごとに逆順にするかを決める。順序を変えて結果が変わるなら、プラグインは列挙順に依存している。
 -- どちらの順でも、1 から連続する整数のキーは Lua の配列部と同じく先に昇順で列挙する。
 
 local TYPE_RANK = { number = 1, string = 2, boolean = 3 }
@@ -26,7 +26,12 @@ return function(reverse)
 		if ta == OTHER_RANK then return id_of(a) < id_of(b) end
 		return a < b
 	end
-	local order = reverse and function(a, b) return less(b, a) end or less
+	local reversed = function(a, b) return less(b, a) end
+	local order_at = function()
+		if type(reverse) ~= "function" then return reverse and reversed or less end
+		local info = debug.getinfo(3, "Sl")
+		return reverse(string.format("%s:%d", info.short_src:match("[^/]+$"), info.currentline)) and reversed or less
+	end
 	local raw_pairs = pairs
 	pairs = function(t)
 		local mt = getmetatable(t)
@@ -42,7 +47,7 @@ return function(reverse)
 		end
 		-- 表のキーは並べる前に番号を振り、比較の途中で番号が増えないようにする
 		for _, k in ipairs(rest) do if not TYPE_RANK[type(k)] then id_of(k) end end
-		table.sort(rest, order)
+		table.sort(rest, order_at())
 		table.move(rest, 1, #rest, n + 1, keys)
 		local i = 0
 		return function()

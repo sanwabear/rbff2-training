@@ -54,7 +54,8 @@ class MockMame:
     """プラグインを読み込んだ Lua の実行環境。with 文で使い、終わったらカレントディレクトリを戻す。"""
 
     def __init__(self, lua_dir: Path | None = None, rom: bytes | None = None, homepath: str = ".",
-                 pairs_order: str | None = SORTED, strict: bool = False):
+                 pairs_order: str | None = SORTED, strict: bool = False,
+                 trace_draw: bool = False):
         self.lua_dir = Path(lua_dir or os.environ.get(LUA_DIR_ENV, DEFAULT_LUA_DIR)).resolve()
         if rom is None:
             image = load_p1(rom_zip_path(REPO_ROOT))
@@ -67,6 +68,7 @@ class MockMame:
             raise ValueError(f"pairs_order は {PAIRS_ORDERS} のどれか: {pairs_order}")
         self._pairs_order = pairs_order
         self._strict = strict
+        self._trace_draw = trace_draw
         self._home = tempfile.TemporaryDirectory(prefix="mame_mock_")
         self.home = self._home.name
         self._cwd = os.getcwd()
@@ -91,7 +93,7 @@ class MockMame:
                     f"{json.dumps(str(home / 'plugins') + '/?.lua;' + str(home / 'plugins') + '/?/init.lua')}")
         api = lua.table_from(load_api(), recursive=True)
         opts = lua.table_from({"api": api, "rom": self._rom, "romname": ROMNAME, "homepath": self._homepath,
-                               "strict": self._strict})
+                               "strict": self._strict, "trace_draw": self._trace_draw})
         self.ctl = lua.eval("function(opts) return require('mame_mock').new(opts) end")(opts)
         lua.globals().emu = self.ctl.emu
         lua.globals().manager = self.ctl.manager

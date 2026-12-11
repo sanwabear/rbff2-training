@@ -166,6 +166,17 @@ class DeterministicPairsTest(unittest.TestCase):
     def test_reverse_keeps_sequence_first(self):
         self.assertEqual(self.keys(True), ["1", "2", "3", "z", "y", "10"])
 
+    def test_reverse_by_call_site(self):
+        lua = lua54.LuaRuntime()
+        lua.globals().package.path = f"{MOCK_DIR}/?.lua"
+        lua.eval("(require('deterministic'))")(lua.eval("function(site) return site:match(':(%d+)$') == '2' end"))
+        orders = lua.execute("""local t = { a = 1, b = 2 }
+			local first = function() for k in pairs(t) do return k end end
+			local x = first()
+			local y = (function() for k in pairs(t) do return k end end)()
+			return x .. y""")
+        self.assertEqual(orders, "ba")
+
 
 
 class StaticApiCheckTest(unittest.TestCase):
