@@ -8473,8 +8473,11 @@ rbff2.startplugin  = function()
 		return 0
 	end
 
+	-- 毎フレームのフル GC の代わりに世代別 GC にする。GC の方式は MAME の Lua 全体に効くため、終了時に戻す
+	local prev_gc_mode = nil
 	rbff2.emu_start = function()
 		math.randomseed(os.time())
+		prev_gc_mode = prev_gc_mode or collectgarbage("generational")
 		phase_gate(1, "start")
 	end
 
@@ -8488,6 +8491,10 @@ rbff2.startplugin  = function()
 			for addr, cnt in pairs(mem.rp_cnt) do ut.printf("rp %7x %7s %4d", addr, cnt, math.floor(cnt / global.frame_number * 100)) end
 		end
 		mem.wp_cnt, mem.rp_cnt = {}, {}
+		if prev_gc_mode then
+			collectgarbage(prev_gc_mode)
+			prev_gc_mode = nil
+		end
 		self_destruct()
 		machine:hard_reset() -- ハードリセットでメモリ上のロムパッチの戻しも兼ねる
 	end
@@ -8501,7 +8508,6 @@ rbff2.startplugin  = function()
 		if machine.paused then return end
 		if phase_gate(5, "draw") == -1 then return end
 		menu.state.draw()
-		collectgarbage("collect")
 	end
 
 	rbff2.emu_periodic = function()
