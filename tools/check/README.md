@@ -40,6 +40,16 @@ ROM 参照のチェックは次の7項目を検査する。
 
 ローカル変数と上位値の数え方は、Lua 5.4 で求めた値と `test_lua_scope.py` で照合する。
 
+## filter の網羅性の一覧
+
+`report_filter_coverage.py` は、filter 付きの tap ごとに、filter に入っていない同じ番地へのアクセスを ROM から列挙する。
+filter は特定の処理だけを狙って PC を絞るため、列挙した命令の多くは意図して除いたものである。
+本ツールは判断の材料として一覧を表示するだけであり、失敗を判定しない。
+
+- **命令の範囲**: `code_reach.py` が再帰降下で求める。起点は、例外ベクタと、Lua ソースの PC（filter、`ignore_a5_pc`、`pc` との比較）であり、ROM を書き換える番地は入口を探す手がかりにする。到達する命令の集合は、解析で求めた集合（86,589命令）とほぼ一致する。
+- **アクセスの向き**: 書き込みの tap（wp）には書き込む命令を、読み出しの tap（rp）には読む命令（読んでから書く命令を含む）を数える。
+- **基底レジスタ**: 構造体のオフセットへのアクセスは、基底レジスタごとに件数を示す。一覧には、オブジェクトの基底である A4 経由と、絶対番地の命令だけを出す。`--all` を付けると、すべての命令を出す。
+
 ## 前提
 
 - Python 3.11 以降と、`requirements.txt` のパッケージ（capstone、luaparser）が必要である。スコープのチェックのコンパイルには、任意で lupa を導入する。
@@ -58,6 +68,7 @@ ROM と、ROM から生成した逆アセンブル結果は、リポジトリに
 python3 tools/check/check_rom_refs.py
 python3 tools/check/check_lua_scope.py
 python3 -m unittest discover -s tools/check -p "test_*.py"
+python3 tools/check/report_filter_coverage.py
 ```
 
 各チェックは検査結果を表示し、失敗が1件でもあれば終了コード1で終わる。

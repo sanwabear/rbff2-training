@@ -35,6 +35,7 @@ class FilterRef:
     addr_expr: str
     target: Target | None
     pc: int
+    kind: str | None = None  # 仕掛ける tap の種類（wp08、rp16 など）。表から決まらなければ None
 
 
 @dataclass(frozen=True)
@@ -229,9 +230,36 @@ def _resolve_addr(node: A.Node, addr_tables: list[dict[str, A.Node]], ram_names:
     return targets.pop() if len(targets) == 1 else None
 
 
+TAP_KINDS = frozenset(f"{d}p{w:02d}" for d in "wr" for w in (8, 16, 32))
+
+
+def _tap_kinds(lua: LuaFile) -> dict[int, str]:
+    """tap の定義表の各要素（Field の id）を、その表の種類（wp08 など）に対応づける。
+
+    定義表は、wp08 = { ... }（表の要素か代入）と、ut.hash_add_all(p.wp08, { ... }) の形で書く。
+    """
+    tables: list[tuple[A.Table, str]] = []
+    for field in lua.nodes(A.Field):
+        if (name := _field_name(field)) in TAP_KINDS and isinstance(field.value, A.Table):
+            tables.append((field.value, name))
+    for node in (*lua.nodes(A.Assign), *lua.nodes(A.LocalAssign)):
+        for target, value in zip(node.targets, node.values):
+            chain = _chain(target)
+            if chain and chain[-1] in TAP_KINDS and isinstance(value, A.Table):
+                tables.append((value, chain[-1]))
+    for call in lua.nodes(A.Call):
+        chain = _chain(call.func)
+        if chain and chain[-1] == "hash_add_all" and len(call.args) >= 2 and isinstance(call.args[1], A.Table):
+            head = _chain(call.args[0])
+            if head and head[-1] in TAP_KINDS:
+                tables.append((call.args[1], head[-1]))
+    return {id(field): kind for table, kind in tables for field in table.fields}
+
+
 def extract_filters(lua: LuaFile, ram_names: dict[str, int]) -> tuple[list[FilterRef], list[Unresolved]]:
     """[{ addr = ..., filter = ... }] = コールバック の形のタップ定義から、番地と PC の組を取り出す。"""
     addr_tables = _addr_tables(lua)
+    kinds = _tap_kinds(lua)
     refs: list[FilterRef] = []
     unresolved: list[Unresolved] = []
     for field in lua.nodes(A.Field):
@@ -247,7 +275,7 @@ def extract_filters(lua: LuaFile, ram_names: dict[str, int]) -> tuple[list[Filte
         addr_number = _int(spec["addr"])
         addr_expr = _source(spec["addr"]) if addr_number is None else f"0x{addr_number:X}"
         target = _resolve_addr(spec["addr"], addr_tables, ram_names)
-        refs.extend(FilterRef(lua.name, field.line, addr_expr, target, pc) for pc in pcs)
+        refs.extend(FilterRef(lua.name, field.line, addr_expr, target, pc, kinds.get(id(field))) for pc in pcs)
     return refs, unresolved
 
 
