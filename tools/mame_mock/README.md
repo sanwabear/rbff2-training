@@ -60,6 +60,7 @@ Lua 5.4 は `pairs` の列挙順が実行ごとに変わる。
 ## 検査とツール
 
 - **API の検査**（`check_mame_api.py`）: Lua ソースの `emu.名前` と `manager.名前` の参照と、片方の版にしかないメソッド名の呼び出しを静的に検出する。続けて各場面をモックで動かし、実際に参照したメンバを照合して、参照したメンバの一覧を表示する。
+- **tap の定義の上書きの検査**（`check_tap_overrides.py`）: プラグインは tap の定義表を `ut.hash_add_all` でまとめ、同じキーがあると後の定義が前の定義を消す。起動前に `ut.hash_add_all` を `override_probe.lua` で置き換え、各場面で上書きした箇所を、消えた定義と残った定義の行番号とともに表示する。
 - **出力の比較**（`compare_runs.py`）: git のリビジョンの Lua ソースと作業ツリーの Lua ソースを同じ場面で動かし、出力の差分を表示する。
 - **単体テスト**（`test_mame_mock.py`）: モックの振る舞いを、MAME のソースから読み取った仕様と照合する。ROM は使わない。
 
@@ -78,6 +79,7 @@ Lua 5.4 は `pairs` の列挙順が実行ごとに変わる。
 
 ```bash
 python3 tools/mame_mock/check_mame_api.py
+python3 tools/mame_mock/check_tap_overrides.py
 python3 tools/mame_mock/compare_runs.py --base HEAD
 python3 -m unittest discover -s tools/mame_mock -p "test_*.py"
 ```

@@ -199,5 +199,21 @@ class StaticApiCheckTest(unittest.TestCase):
         self.assertEqual(self.failures("field:set_sensitivity(1)"), ["x.lua: メソッド set_sensitivity は 0289 の MAME にしかない"])
 
 
+class OverrideProbeTest(unittest.TestCase):
+    def test_records_overwritten_key(self):
+        lua = lua54.LuaRuntime()
+        lua.globals().package.path = f"{MOCK_DIR}/?.lua"
+        records = lua.eval("""(function()
+			local ut, records = { hash_add_all = function(t1, t2) for k, v in pairs(t2) do t1[k] = v end return t1 end }, {}
+			require("override_probe")(ut, records)
+			local same = function() end
+			local t = ut.hash_add_all({ [0x69] = function() end, [0x10] = same }, { [0x10] = same })
+			ut.hash_add_all(t, { [0x69] = function() end, [0x6A] = 1 })
+			return records end)()""")
+        lines = list(records.values())
+        self.assertEqual(len(lines), 1)
+        self.assertRegex(lines[0], r"key=0x69 old=\[string .*\]:\d+ new=")
+
+
 if __name__ == "__main__":
     unittest.main()
