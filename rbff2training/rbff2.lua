@@ -2468,7 +2468,6 @@ rbff2.startplugin  = function()
 					if dip_config.infinity_life then
 						mem.w08(p.addr.life, max_life)
 						mem.w08(p.addr.stun_limit, init_stuns) -- 最大気絶値
-						mem.w08(p.addr.init_stun, init_stuns) -- 最大気絶値
 						if force then
 							mem.w08(p.addr.stun, 0) -- 気絶値
 							mem.w16(p.addr.stun_timer, 0) -- 気絶値タイマー
@@ -2477,7 +2476,6 @@ rbff2.startplugin  = function()
 						if force or (p.addr.life ~= max_life and timeover) then
 							mem.w08(p.addr.life, max_life) -- やられ状態から戻ったときに回復させる
 							mem.w08(p.addr.stun_limit, init_stuns) -- 最大気絶値
-							mem.w08(p.addr.init_stun, init_stuns) -- 最大気絶値
 							mem.w08(p.addr.stun, 0) -- 気絶値
 							mem.w16(p.addr.stun_timer, 0) -- 気絶値タイマー
 						elseif max_life < p.life then
