@@ -25,8 +25,8 @@ local db  = require("rbff2training/data")
 local M = {}
 
 M.new = function(deps)
-	local border_box, border_waku, draw_text, get_line_height, get_string_width, global, players, scr, screen = ut.take_deps("frame_meter", deps,
-		"border_box", "border_waku", "draw_text", "get_line_height", "get_string_width", "global", "players", "scr", "screen")
+	local draw, global, players, scr, screen = ut.take_deps("frame_meter", deps,
+		"draw", "global", "players", "scr", "screen")
 	local frame_attack_types = db.frame_attack_types
 
 	local frame_meter               = {
@@ -112,12 +112,12 @@ M.new = function(deps)
 	-- グラフでフレームデータを末尾から描画
 	-- フレームメーターの追加情報
 	frame_meter.decos = {
-		{ type = frame_attack_types.on_additional_w1, txt = "+", fix = -0.3, top = get_line_height(0.4), col = 0xFF00FF00 }, -- 成立した追加入力データの設定時 1F
-		{ type = frame_attack_types.on_additional_r1, txt = "-", fix = -0.4, top = get_line_height(0.4), col = 0xFF00FF00 }, -- 追加入力データの確認時 1F
-		{ type = frame_attack_types.on_additional_w5, txt = "+", fix = -0.3, top = get_line_height(0.4), col = 0xFF00FF00 }, -- 成立した追加入力データの設定時 5F
-		{ type = frame_attack_types.on_additional_r5, txt = "=", fix = -0.4, top = get_line_height(0.4), col = 0xFF00FF00 }, -- 追加入力データの確認時 5F
-		{ type = frame_attack_types.on_additional_wsp, txt = "+", fix = -0.3, top = get_line_height(0.4), col = 0xFF00FF00 }, -- 成立した追加入力データの設定時 Flag
-		{ type = frame_attack_types.on_additional_rsp, txt = "-", fix = -0.4, top = get_line_height(0.4), col = 0xFF00FF00 }, -- 追加入力データの確認時 Flag
+		{ type = frame_attack_types.on_additional_w1, txt = "+", fix = -0.3, top = draw.line_height(0.4), col = 0xFF00FF00 }, -- 成立した追加入力データの設定時 1F
+		{ type = frame_attack_types.on_additional_r1, txt = "-", fix = -0.4, top = draw.line_height(0.4), col = 0xFF00FF00 }, -- 追加入力データの確認時 1F
+		{ type = frame_attack_types.on_additional_w5, txt = "+", fix = -0.3, top = draw.line_height(0.4), col = 0xFF00FF00 }, -- 成立した追加入力データの設定時 5F
+		{ type = frame_attack_types.on_additional_r5, txt = "=", fix = -0.4, top = draw.line_height(0.4), col = 0xFF00FF00 }, -- 追加入力データの確認時 5F
+		{ type = frame_attack_types.on_additional_wsp, txt = "+", fix = -0.3, top = draw.line_height(0.4), col = 0xFF00FF00 }, -- 成立した追加入力データの設定時 Flag
+		{ type = frame_attack_types.on_additional_rsp, txt = "-", fix = -0.4, top = draw.line_height(0.4), col = 0xFF00FF00 }, -- 追加入力データの確認時 Flag
 		{ type = frame_attack_types.post_fireball, txt = "◇", fix = -0.4, separator = true }, -- 弾処理の消失時
 		{ type = frame_attack_types.pre_fireball, txt = "◆", fix = -0.4, separator = true }, -- 弾処理の開始時(種類によっては発生保証)
 		{ type = frame_attack_types.off_fireball, txt = "○", fix = -0.35, separator = true }, -- 弾判定の消失時
@@ -128,7 +128,7 @@ M.new = function(deps)
 		{ type = frame_attack_types.on_ground, txt = "▼", fix = -0.5, separator = true }, -- 地上状態への遷移時
 	}
 	for _, deco in ipairs(frame_meter.decos) do
-		deco.fix2 = deco.separator and (-get_string_width(deco.txt) / 2) or 1
+		deco.fix2 = deco.separator and (-draw.string_width(deco.txt) / 2) or 1
 	end
 	-- フレームメーターの無敵情報
 	frame_meter.dodges = {
@@ -158,7 +158,7 @@ M.new = function(deps)
 	frame_meter.do_mini_draw = function(group, left, top, height, limit, txt_y, disp_name)
 		if #group == 0 then return end
 		txt_y = txt_y or 0
-		local _draw_text = draw_text                             -- draw_text_with_shadow
+		local _draw_text = draw.text                             -- draw.text_with_shadow
 		if disp_name and (group[1].col + group[1].line) > 0 then
 			_draw_text(left + 12, txt_y + top, group[1].name, 0xFFC0C0C0) -- 動作名を先に描画
 		end
@@ -184,7 +184,7 @@ M.new = function(deps)
 				local deco_txt = ""
 				for _, deco in ut.ifind(frame_meter.decos, function(deco) return ut.tstb(frame.attackbit, deco.type) and deco or nil end) do
 					deco_txt = deco.txt -- 区切り記号の表示
-					_draw_text(xleft + get_string_width(deco_txt) * deco.fix, txt_y + top - 6, deco_txt)
+					_draw_text(xleft + draw.string_width(deco_txt) * deco.fix, txt_y + top - 6, deco_txt)
 					scr:draw_line(xleft, top, xleft, top + height)
 				end
 
@@ -201,7 +201,7 @@ M.new = function(deps)
 
 	frame_meter.draw_mini = function(groups, x, y, limit)
 		if groups == nil or #groups == 0 then return end
-		local height, span_ratio = get_line_height(), 0.2
+		local height, span_ratio = draw.line_height(), 0.2
 		local span = (2 + span_ratio) * height
 		-- 縦に描画
 		if #groups < 7 then y = y + (7 - #groups) * span end
@@ -308,11 +308,11 @@ M.new = function(deps)
 	frame_meter.draw_sf6 = function(p, y1)
 		if p.is_fireball then return end
 
-		local _draw_text = draw_text
+		local _draw_text = draw.text
 		local cell = frame_meter.cell
 		local limit = frame_meter.limit
 		local x0 = (scr.width - cell * limit) // 2
-		local height = get_line_height()
+		local height = draw.line_height()
 		local y2 = y1 + height
 
 		-- max_xの計算を最適化（後ろから探索）
@@ -328,7 +328,7 @@ M.new = function(deps)
 
 		if max_x == 0 then
 			-- 早期リターン: フレームがない場合
-			border_box(x0, y1, x0 + limit * cell, y2, 0xFF000000, 0, 0.5)
+			draw.border_box(x0, y1, x0 + limit * cell, y2, 0xFF000000, 0, 0.5)
 			local mc1, mc2 = 0xFF000000, 0xEE303030
 			for ix = 1, limit do
 				local x1 = ((ix - 1) * cell) + x0
@@ -346,7 +346,7 @@ M.new = function(deps)
 		local total = last_frame and last_frame.total or "---"
 
 		-- 外枠描画
-		border_box(x0, y1, x0 + limit * cell, y2, 0xFF000000, 0, 0.5)
+		draw.border_box(x0, y1, x0 + limit * cell, y2, 0xFF000000, 0, 0.5)
 
 		-- セパレータ配列を事前確保（パフォーマンス向上）
 		local separators = {}
@@ -443,7 +443,7 @@ M.new = function(deps)
 		-- 終端描画
 		if last_idx > 0 then
 			local args = separators[last_idx]
-			if args.box then border_waku(table.unpack(args.box)) end
+			if args.box then draw.border_waku(table.unpack(args.box)) end
 			if args.txt then _draw_text(table.unpack(args.txt)) end
 		end
 
@@ -456,14 +456,14 @@ M.new = function(deps)
 			local label = string.format("Startup %2s / Total %3s / Recovery", startup, total)
 			local ty = p.num == 1 and y1 - height or y1 + height
 
-			scr:draw_box(x0, ty, x0 + 166, ty + get_line_height(), 0, 0xA0303030)
+			scr:draw_box(x0, ty, x0 + 166, ty + draw.line_height(), 0, 0xA0303030)
 			_draw_text(x0 + 1, ty, label)
 
 			if not global.both_act_neutral then
 				gap_txt, gap_col = " ---", 0xFFFFFFFF
 			end
 
-			local tx = x0 + get_string_width(label) + 1
+			local tx = x0 + draw.string_width(label) + 1
 			_draw_text(tx, ty, gap_txt, gap_col)
 
 			-- スト6風フレームメーター情報表示
@@ -472,10 +472,10 @@ M.new = function(deps)
 				local latest = p.frame_info.latest
 				if latest then
 					local info_count = #latest
-					local boxy = ty - get_line_height(info_count)
+					local boxy = ty - draw.line_height(info_count)
 					scr:draw_box(x0, boxy, x0 + 160, ty, 0, 0xA0303030)
 					for ri = 1, info_count do
-						_draw_text(x0 + 1, get_line_height(ri) + ty - get_line_height(info_count + 1), latest[ri])
+						_draw_text(x0 + 1, draw.line_height(ri) + ty - draw.line_height(info_count + 1), latest[ri])
 					end
 				end
 			end

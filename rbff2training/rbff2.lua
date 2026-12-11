@@ -428,22 +428,10 @@ rbff2.startplugin  = function()
 		s_height = man.ui.line_height * scr.height,
 	}
 
-	local get_word_len         = function(str)
-		if not str then return 0 end
-		str = type(str) ~= "string" and string.format("%s", str) or str
-		local len = 0
-		for _, c in utf8.codes(str) do len = len + (c < 0x80 and 1 or 2) end
-		return len
-	end
-
-	local get_string_width     = function(str)
-		if not str then return 0 end
-		return screen.s_width * get_word_len(str)
-	end
-
-	local get_line_height      = function(lines)
-		return screen.s_height * (lines or 1)
-	end
+	local draw                 = require("rbff2training/draw").new({
+		scr = scr,
+		screen = screen,
+	})
 
 	local hide_options         = {
 		none = 0,
@@ -468,7 +456,6 @@ rbff2.startplugin  = function()
 		either_throw_indiv   = false,
 		skip_frame           = false,
 		fix_scr_top          = 1,
-		shadow               = false,
 		-- 当たり判定用
 		axis_size            = 12,
 		axis_size2           = 5,
@@ -543,15 +530,15 @@ rbff2.startplugin  = function()
 
 		key_hists_newest_1st = true,         -- 新しいもの順
 		key_hists            = 20,
-		key_hists_y_offset   = get_line_height(1), -- px
+		key_hists_y_offset   = draw.line_height(1), -- px
 
 		cmd_hist_limit       = 8,
 		key_pos_hist_limit   = 1,
-		estab_cmd_y_offset   = get_line_height(15), -- px
+		estab_cmd_y_offset   = draw.line_height(15), -- px
 
 		frame_meter_limit    = 100,
 		frame_meter_cell     = 3,
-		frame_meter_y_offset = get_line_height(23), -- px
+		frame_meter_y_offset = draw.line_height(23), -- px
 
 		mini_frame_limit     = 332,
 
@@ -674,116 +661,6 @@ rbff2.startplugin  = function()
 	-- ポーズ
 	local set_freeze           = function(freeze) mem.w08(ram.game.freeze, freeze and 0x00 or 0xFF) end
 
-	-- ボタンの色テーブル
-	local btn_col              = { [ut.convert("_A")] = 0xFFCC0000, [ut.convert("_B")] = 0xFFCC8800, [ut.convert("_C")] = 0xFF3333CC, [ut.convert("_D")] = 0xFF336600, }
-	local text_col, shadow_col = 0xFFFFFFFF, 0xFF000000
-
-	local draw_text_helper     = function(x, y, str, align)
-		local splits
-		if type(str) == "table" then
-			splits = str
-		else
-			if type(align) == "number" or align == "left" then
-				str = type(str) ~= "string" and string.format("%s", str) or str
-				splits = { str }
-			else
-				splits = type(str) ~= "string" and { string.format("%s", str) } or ut.split(str, "\n+")
-			end
-		end
-		local resolver
-		if align == "right" then
-			resolver = function(s) return (x or scr.width) - get_string_width(s) end
-		elseif align == "center" then
-			resolver = function(s) return (x or (scr.width / 2)) - (get_string_width(s) / 2) end
-		elseif align == "left" then
-			resolver = function(s) return x or 0 end
-		else
-			error()
-		end
-		local i, ii, xx, yy, s = 1, nil, nil, nil, nil
-		return function()
-			while i <= #splits do
-				i, ii, xx, yy, s = i + 1, i, resolver(splits[i]), y + get_line_height(i - 1), splits[i]
-				if xx then return ii, s, xx, yy end -- インデックス, 行要素, x座標, y座標
-			end
-		end
-	end
-
-	--[[
-	local draw_text                            = function(x, y, str, fgcol, bgcol)
-		if not str then return end
-		local align
-		if type(x) == "string" then align, x = x, nil else align = "left" end
-		for _, s, xx, yy in draw_text_helper(x, y, str, align) do
-			scr:draw_text(xx, yy, s, fgcol or 0xFFFFFFFF, bgcol or 0x00000000)
-		end
-	end
-	]]
-	local draw_text                            = function(x, y, str, fgcol, bgcol)
-		if not str then return end
-		if type(str) == "table" then str = table.concat(str, "\n") end
-		scr:draw_text(x, y, str, fgcol or 0xFFFFFFFF, bgcol or 0x00000000)
-	end
-
-	local draw_rtext                           = function(x, y, str, fgcol, bgcol)
-		if not str then return end
-		for _, s, xx, yy in draw_text_helper(x, y, str, "right") do
-			scr:draw_text(xx, yy, s, fgcol or 0xFFFFFFFF, bgcol or 0x00000000)
-		end
-	end
-
-	local draw_ctext                           = function(x, y, str, fgcol, bgcol)
-		if not str then return end
-		for _, s, xx, yy in draw_text_helper(x, y, str, "center") do
-			scr:draw_text(xx, yy, s, fgcol or 0xFFFFFFFF, bgcol or 0x00000000)
-		end
-	end
-
-	local draw_text_with_shadow                = function(x, y, str, fgcol, bgcol)
-		if not str then return end
-		local align
-		if type(x) == "string" then align, x = x, nil else align = "left" end
-		for _, s, xx, yy in draw_text_helper(x, y, str, align) do
-			if global.shadow then scr:draw_text(xx + 0.5, yy + 0.5, s, shadow_col, bgcol or 0x00000000) end
-			scr:draw_text(xx, yy, s, fgcol or 0xFFFFFFFF, bgcol or 0x00000000)
-		end
-	end
-
-	local draw_rtext_with_shadow               = function(x, y, str, fgcol, bgcol)
-		if not str then return end
-		for _, s, xx, yy in draw_text_helper(x, y, str, "right") do
-			if global.shadow then scr:draw_text(xx + 0.5, yy + 0.5, s, shadow_col, bgcol or 0x00000000) end
-			scr:draw_text(xx, yy, s, fgcol or 0xFFFFFFFF, bgcol or 0x00000000)
-		end
-	end
-
-	local draw_ctext_with_shadow               = function(x, y, str, fgcol, bgcol)
-		if not str then return end
-		for _, s, xx, yy in draw_text_helper(x, y, str, "center") do
-			if global.shadow then scr:draw_text(xx + 0.5, yy + 0.5, s, shadow_col, bgcol or 0x00000000) end
-			scr:draw_text(xx, yy, s, fgcol or 0xFFFFFFFF, bgcol or 0x00000000)
-		end
-	end
-
-	-- コマンド文字列表示
-	local draw_cmd_text_with_shadow            = function(x, y, str, fgcol, bgcol)
-		if not str then return end
-		-- 変換しつつUnicodeの文字配列に落とし込む
-		local cstr, xx = ut.convert(str), x
-		for c in string.gmatch(cstr, "([%z\1-\127\194-\244][\128-\191]*)") do
-			-- 文字の影
-			if global.shadow then scr:draw_text(xx + 0.5, y + 0.5, c, 0xFF000000) end
-			if btn_col[c] then
-				-- ABCDボタンの場合は黒の●を表示した後ABCDを書いて文字の部分を黒く見えるようにする
-				scr:draw_text(xx, y, ut.convert("_("), text_col)
-				scr:draw_text(xx, y, c, fgcol or btn_col[c])
-			else
-				scr:draw_text(xx, y, c, fgcol or text_col)
-			end
-			xx = xx + 5 -- フォントの大きさ問わず5pxずつ表示する
-		end
-	end
-
 	local format_num                           = function(num) return string.sub(string.format("00%0.03f", num), -7) end
 
 	-- コマンド入力表示
@@ -793,32 +670,32 @@ rbff2.startplugin  = function()
 			line = global.key_hists - line + 1
 		end
 		if not str then return end
-		local _draw_text = draw_text -- draw_text_with_shadow
-		local _draw_cmd_text = draw_cmd_text_with_shadow
-		local xx, yy = p == 1 and 12 or 294, get_line_height(line) + global.key_hists_y_offset
+		local _draw_text = draw.text -- draw.text_with_shadow
+		local _draw_cmd_text = draw.cmd_text_with_shadow
+		local xx, yy = p == 1 and 12 or 294, draw.line_height(line) + global.key_hists_y_offset
 		local col, spcol = 0xAAFFFFFF, 0x66DD00FF
 		local x1, x2, step
 		if p == 1 then x1, x2, step = 0, 50, 8 else x1, x2, step = 320, 270, -8 end
 		if first_line then
 			for xi = x1, x2, step do
-				scr:draw_box(x1, get_line_height(2), xi + 1, get_line_height(max + 2), 0, 0x20303030)
+				scr:draw_box(x1, draw.line_height(2), xi + 1, draw.line_height(max + 2), 0, 0x20303030)
 			end
 		end
-		if spid then scr:draw_box(x1, yy + get_line_height(), x2, yy, 0, spcol) end
+		if spid then scr:draw_box(x1, yy + draw.line_height(), x2, yy, 0, spcol) end
 		for xi = x1, x2, step do
 			scr:draw_line(x1, yy, xi + 1, yy, col)
 			col = col - 0x18000000
 		end
 		if 0 < frame then
 			local cframe = 999 < frame and "LOT" or string.format("%03d", frame)
-			_draw_text(p == 1 and 1 or 283, yy, cframe, text_col)
+			_draw_text(p == 1 and 1 or 283, yy, cframe, draw.text_col)
 		end
 		_draw_cmd_text(xx, yy, str)
 	end
 
 	-- 処理アドレス表示
 	local draw_base                            = function(p, bases)
-		local _draw_text = draw_text -- draw_text_with_shadow
+		local _draw_text = draw.text -- draw.text_with_shadow
 		local lines = {}
 		for _, base in ipairs(bases) do
 			local addr, act_name, xmov, cframe = base.addr, base.name, base.xmov, string.format("%03d", base.count)
@@ -827,8 +704,8 @@ rbff2.startplugin  = function()
 			table.insert(lines, string.format("%3s %05X %8s %-s", cframe, addr, smov, act_name))
 		end
 		local xx = p == 1 and 48 or 160 -- 1Pと2Pで左右に表示し分ける
-		scr:draw_box(xx, 80, xx + 112, 80 + get_line_height(#lines), 0, 0xA0303030)
-		_draw_text(xx + 1, 80, lines, text_col)
+		scr:draw_box(xx, 80, xx + 112, 80 + draw.line_height(#lines), 0, 0xA0303030)
+		_draw_text(xx + 1, 80, lines, draw.text_col)
 	end
 
 	local sort_ab                              = function(v1, v2)
@@ -1140,7 +1017,7 @@ rbff2.startplugin  = function()
 			scr:draw_box(x1, y1, x2, y2, outline, fill)
 		end
 		if not no_text then
-			draw_ctext(x1 + (x2 - x1) / 2, y1 + (y2 - y1 - screen.s_height) / 2, string.format("%s-%X", box.no or "0", box.id), outline)
+			draw.ctext(x1 + (x2 - x1) / 2, y1 + (y2 - y1 - screen.s_height) / 2, string.format("%s-%X", box.no or "0", box.id), outline)
 		end
 		--ut.printf("%s  x1=%s x2=%s y1=%s y2=%s",  box.type.kind, x1, x2, y1, y2)
 	end
@@ -1148,26 +1025,13 @@ rbff2.startplugin  = function()
 	local draw_range                                   = function(range, do_fill)
 		local p = range.p
 		if not p.body.disp_range then return end
-		local _draw_text = draw_text                                         -- draw_text_with_shadow
+		local _draw_text = draw.text                                         -- draw.text_with_shadow
 		local label, flip_x, x, y, col = range.label, range.flip_x, range.x, range.y, range.within and 0xFFFFFF00 or 0xFFBBBBBB
 		local size = range.within == nil and global.axis_size or global.axis_size2 -- 範囲判定がないものは単純な座標とみなす
 		local b = global.hitbox_bold
 		scr:draw_box(x, y - size, x + flip_x, y + size, 0, col)
 		scr:draw_box(x - size + flip_x, y, x + size, y - b, 0, col)
 		_draw_text(x + ((flip_x > 0) and 2 or 1), y, label or "", col)
-	end
-
-	local border_box                                   = function(x1, y1, x2, y2, fcol, _, w)
-		scr:draw_box(x1 - w, y1 - w, x2 + w, y1, fcol, fcol)
-		scr:draw_box(x1 - w, y1 - w, x1, y2 + w, fcol, fcol)
-		scr:draw_box(x2, y1 - w, x2 + 1, y2 + w, fcol, fcol)
-		scr:draw_box(x1 - w, y2 + w, x2 + w, y2, fcol, fcol)
-	end
-
-	local border_waku                                  = function(x1, y1, x2, y2, fcol, _, w)
-		scr:draw_box(x1, y1, x2, y2, fcol, 0)
-		scr:draw_box(x1, y1 - w, x2, y1, fcol, fcol)
-		scr:draw_box(x1, y2 + w, x2, y2, fcol, fcol)
 	end
 
 	-- 判定枠のチェック処理種類
@@ -3564,11 +3428,7 @@ rbff2.startplugin  = function()
 		end
 	end
 	local frame_meter = require("rbff2training/frame_meter").new({
-		border_box = border_box,
-		border_waku = border_waku,
-		draw_text = draw_text,
-		get_line_height = get_line_height,
-		get_string_width = get_string_width,
+		draw = draw,
 		global = global,
 		players = players,
 		scr = scr,
@@ -6437,7 +6297,7 @@ rbff2.startplugin  = function()
 			local frame_number = global.frame_number
 			local y0 = global.estab_cmd_y_offset
 			local col1 = 0xFAC71585
-			local line_height = get_line_height()
+			local line_height = draw.line_height()
 			local col_step = 0x18000000
 
 			for i = 1, #players do
@@ -6501,7 +6361,7 @@ rbff2.startplugin  = function()
 							end
 
 							-- テキスト描画
-							draw_text(p1 and x1 + 4 or x2 + 8, y1, disp)
+							draw.text(p1 and x1 + 4 or x2 + 8, y1, disp)
 
 							-- 水平線
 							for row = 0, disp_count do
@@ -6513,14 +6373,14 @@ rbff2.startplugin  = function()
 								end
 							end
 
-							draw_text(p1 and x1 + 4 or x2 + 4, y0 + 0.5, "SUCCESS", col1)
+							draw.text(p1 and x1 + 4 or x2 + 4, y0 + 0.5, "SUCCESS", col1)
 						end
 					end
 				end
 
 				-- 確定反撃表示
 				if frame_number <= p.on_punish + 60 then
-					draw_text(p1 and x1 + 4 or x2 + 4, y0 + 0.5 - line_height, "PUNISH", 0xFF00FFFF)
+					draw.text(p1 and x1 + 4 or x2 + 4, y0 + 0.5 - line_height, "PUNISH", 0xFF00FFFF)
 				end
 			end
 		end,
@@ -6579,8 +6439,8 @@ rbff2.startplugin  = function()
 							{ key = "D", btn = "_D", x = key_xy[5].x + 26,          y = key_xy[5].y - 2,           col = 0xFFFFFFFF },
 						}) do
 							local xx, yy, btn, on = ctl.x, ctl.y, ut.convert(ctl.btn), ctl.key == "" or ggbutton[ctl.key]
-							draw_text(xx, yy, ut.convert("_("), on and ctl.col or 0xDDCCCCCC)
-							draw_text(xx, yy, btn, on and btn_col[btn] or 0xDD444444)
+							draw.text(xx, yy, ut.convert("_("), on and ctl.col or 0xDDCCCCCC)
+							draw.text(xx, yy, btn, on and draw.btn_col[btn] or 0xDD444444)
 						end
 					end
 				end
@@ -6631,7 +6491,7 @@ rbff2.startplugin  = function()
 			- 三項演算子風の記述
 
 			6. 関数呼び出しの削減
-			- get_line_height をローカル変数化
+			- draw.line_height をローカル変数化
 			- 繰り返し呼び出しを最小化
 
 			7. 計算の事前実行
@@ -6647,8 +6507,8 @@ rbff2.startplugin  = function()
 			- 表示モード判定を短縮評価で最適化
 		]]
 		damage = function()
-			local _draw_text = draw_text
-			local _draw_ctext = draw_ctext
+			local _draw_text = draw.text
+			local _draw_ctext = draw.ctext
 
 			-- 表示モード判定
 			local p1_disp = players[1].disp_damage
@@ -6663,7 +6523,7 @@ rbff2.startplugin  = function()
 			local s_width = screen.s_width
 			local y = 19.7
 			local col = 0xA0303030
-			local line_height = get_line_height
+			local line_height = draw.line_height
 
 			-- 描画情報収集（1パス）
 			local draw_data = {}
@@ -6746,7 +6606,7 @@ rbff2.startplugin  = function()
 			end
 		end,
 		state_large = function()
-			local _draw_text = draw_text -- draw_text_with_shadow
+			local _draw_text = draw.text -- draw.text_with_shadow
 			local h = screen.s_height * 0.8
 			-- 状態 大表示 1:OFF 2:ON 3:ON:小表示 4:ON:フラグ表示 5:ON:ALL
 			for i, ap in ut.ifind_all(players, function(p) return p.disp_state == 5 or p.disp_state == 2 end) do
@@ -6779,7 +6639,7 @@ rbff2.startplugin  = function()
 			--for i, p in ut.ifind_all(players, function(p) return p.disp_state == 5 or p.disp_state == 2 end) do
 		end,
 		state_small = function()
-			local _draw_text = draw_text -- draw_text_with_shadow
+			local _draw_text = draw.text -- draw.text_with_shadow
 			-- 状態 大表示 1:OFF 2:ON 3:ON:小表示 4:ON:フラグ表示 5:ON:ALL
 			for i, p in ut.ifind_all(players, function(p) return p.disp_state == 2 or p.disp_state == 3 or p.disp_state == 5 end) do
 				local p1 = i == 1
@@ -6787,18 +6647,18 @@ rbff2.startplugin  = function()
 				local x2 = x1 + 35
 				if not p1 then x1, x2 = scr.width - x2, scr.width - x1 end
 				local label1 = p.state_line2 or {}
-				scr:draw_box(x1, get_line_height(y1), x2, get_line_height(y1 + #label1), 0, 0xA0303030)
-				_draw_text(1 + x1, get_line_height(y1), label1)
+				scr:draw_box(x1, draw.line_height(y1), x2, draw.line_height(y1 + #label1), 0, 0xA0303030)
+				_draw_text(1 + x1, draw.line_height(y1), label1)
 			end
 		end,
 		state_flag = function()
-			local _draw_text = draw_text -- draw_text_with_shadow
+			local _draw_text = draw.text -- draw.text_with_shadow
 			-- 状態 大表示 1:OFF 2:ON 3:ON:小表示 4:ON:フラグ表示 5:ON:ALL
 			for i, p in ut.ifind_all(players, function(p) return p.disp_state == 4 or p.disp_state == 5 end) do
 				local p1 = i == 1
 				local label2 = p.state_line3 or {}
-				local y1 = 50 + get_line_height(p1 and 0 or (#label2 + 0.5))
-				scr:draw_box(40, y1, 280, y1 + get_line_height(#p.state_line3), 0, 0xA0303030)
+				local y1 = 50 + draw.line_height(p1 and 0 or (#label2 + 0.5))
+				scr:draw_box(40, y1, 280, y1 + draw.line_height(#p.state_line3), 0, 0xA0303030)
 				_draw_text(40, y1, label2)
 			end
 		end,
@@ -6822,7 +6682,7 @@ rbff2.startplugin  = function()
 			- goto continue で早期スキップ
 
 			5. 変数のローカル化
-			- scr.height, get_line_height(2.2) を事前取得
+			- scr.height, draw.line_height(2.2) を事前取得
 			- 繰り返しアクセスを削減
 
 			6. 計算の事前実行
@@ -6841,9 +6701,9 @@ rbff2.startplugin  = function()
 			- col = 0xFFDDDDFF を一度だけ定義
 		]]
 		stun = function()
-			local _draw_text = draw_text
+			local _draw_text = draw.text
 			local scr_height = scr.height
-			local line_height_22 = get_line_height(2.2)
+			local line_height_22 = draw.line_height(2.2)
 			local col = 0xFFDDDDFF
 
 			for i = 1, 2 do
@@ -6916,24 +6776,24 @@ rbff2.startplugin  = function()
 			end
 		end,
 		command = function()
-			local _draw_text = draw_text -- draw_text_with_shadow
-			local _draw_rtext = draw_rtext -- draw_rtext_with_shadow
+			local _draw_text = draw.text -- draw.text_with_shadow
+			local _draw_rtext = draw.rtext -- draw.rtext_with_shadow
 			-- コマンド入力状態表示
 			for i, p in ut.ifind(players, function(p, i) return global.disp_input < 4 and global.disp_input - 1 == i end) do
 				local scale = 0.8
-				local height = get_line_height(#p.input_states) * scale
+				local height = draw.line_height(#p.input_states) * scale
 				local yoffset = math.max(0, (scr.height - height) / 2)
 				scr:draw_box(70, yoffset, 250, yoffset + height, 0xA0303030, 0xA0303030)
 				for ti, state in ipairs(p.input_states) do
-					local x, y = 147, yoffset + get_line_height(ti - 1) * scale
+					local x, y = 147, yoffset + draw.line_height(ti - 1) * scale
 					local x1, x2, y2, cmdx, cmdy = x + 15, x - 8, y, x - 50, y
 					_draw_text(x1, cmdy, state.tbl.name,
 						state.input_estab == true and input_state.col.orange2 or input_state.col.white)
 					if state.on > 0 and state.chg_remain > 0 then
 						local col, col2 = input_state.col.yellow, input_state.col.yellow2
 						if state.charging == true then col, col2 = input_state.col.green, input_state.col.green2 end
-						scr:draw_box(x2 + state.max * 2, y + 1, x2, y + get_line_height() - 1, col2, 0)
-						scr:draw_box(x2 + state.chg_remain * 2, y + 1, x2, y + get_line_height() - 1, 0, col)
+						scr:draw_box(x2 + state.max * 2, y + 1, x2, y + draw.line_height() - 1, col2, 0)
+						scr:draw_box(x2 + state.chg_remain * 2, y + 1, x2, y + draw.line_height() - 1, 0, col)
 					end
 					for ci, c in ipairs(state.tbl.lr_cmds[p.cmd_side]) do
 						if c ~= "" then
@@ -6942,7 +6802,7 @@ rbff2.startplugin  = function()
 								state.on > ci and input_state.col.red or
 								(ci == 1 and state.on >= ci) and input_state.col.red or nil)
 							if #c > 3 then
-								cmdx = cmdx + get_string_width(c)
+								cmdx = cmdx + draw.string_width(c)
 							else
 								cmdx = cmdx + 5.5
 							end
@@ -6959,15 +6819,15 @@ rbff2.startplugin  = function()
 			end
 		end,
 		charge = function()
-			local _draw_text = draw_text -- draw_text_with_shadow
-			local _draw_rtext = draw_rtext -- draw_rtext_with_shadow
+			local _draw_text = draw.text -- draw.text_with_shadow
+			local _draw_rtext = draw.rtext -- draw.rtext_with_shadow
 			-- コマンド入力状態表示 ため時間
 			for i, p in ut.ifind(players, function(p, i) return global.disp_input > 3 and ((global.disp_input - 4 == i) or global.disp_input == 4) end) do
 				local buff = p.chaging or {}
 				local scale = 0.8
-				local yoffset = scr.height / 2 - get_line_height(#buff)
+				local yoffset = scr.height / 2 - draw.line_height(#buff)
 				for ti, state in ipairs(buff) do
-					local x, y = math.min(230, p.pos - 20 - screen.left), yoffset + get_line_height(ti - 1) * scale
+					local x, y = math.min(230, p.pos - 20 - screen.left), yoffset + draw.line_height(ti - 1) * scale
 					local x1, x2, y2, cmdx, cmdy = x + 15, x - 8, y, x - 50, y
 					_draw_text(x1, cmdy, state.tbl.name,
 						state.input_estab == true and input_state.col.orange2 or input_state.col.white)
@@ -6978,14 +6838,14 @@ rbff2.startplugin  = function()
 						col, col2 = input_state.col.gray, input_state.col.gray2
 					end
 					if state.chg_remain > 0 then
-						scr:draw_box(x2 + state.max * 2, y + 1, x2, y + get_line_height() - 1, col2, 0)
-						scr:draw_box(x2 + state.chg_remain * 2, y + 1, x2, y + get_line_height() - 1, 0, col)
+						scr:draw_box(x2 + state.max * 2, y + 1, x2, y + draw.line_height() - 1, col2, 0)
+						scr:draw_box(x2 + state.chg_remain * 2, y + 1, x2, y + draw.line_height() - 1, 0, col)
 					elseif state.max > 0 then
-						scr:draw_box(x2 + state.max * 2, y + 1, x2, y + get_line_height() - 1, col2, 0)
-						scr:draw_box(x2 + state.chg_remain * 2, y + 1, x2, y + get_line_height() - 1, 0, col)
+						scr:draw_box(x2 + state.max * 2, y + 1, x2, y + draw.line_height() - 1, col2, 0)
+						scr:draw_box(x2 + state.chg_remain * 2, y + 1, x2, y + draw.line_height() - 1, 0, col)
 					elseif state.chg_remain == 0 then
-						scr:draw_box(x2 + state.max * 2, y + 1, x2, y + get_line_height() - 1, col2, 0)
-						scr:draw_box(x2 + state.chg_remain * 2, y + 1, x2, y + get_line_height() - 1, 0, col)
+						scr:draw_box(x2 + state.max * 2, y + 1, x2, y + draw.line_height() - 1, col2, 0)
+						scr:draw_box(x2 + state.chg_remain * 2, y + 1, x2, y + draw.line_height() - 1, 0, col)
 					end
 					_draw_rtext(x + 1, y, state.chg_remain)
 					_draw_text(x + 4, y, "/")
@@ -6994,7 +6854,7 @@ rbff2.startplugin  = function()
 			end
 		end,
 		revenge_count = function()
-			local _draw_text = draw_text -- draw_text_with_shadow
+			local _draw_text = draw.text -- draw.text_with_shadow
 			-- BS状態表示
 			-- ガードリバーサル状態表示
 			for i, p in ipairs(players) do
@@ -7036,25 +6896,25 @@ rbff2.startplugin  = function()
 			end
 		end,
 		frame_sf6 = function()
-			local _draw_text = draw_text -- draw_text_with_shadow
+			local _draw_text = draw.text -- draw.text_with_shadow
 			-- フレーム表示
 			local draw_frame_labels = {}
 			for i, p in ipairs(players) do
 				local p1 = i == 1
 				if global.disp_frame > 1 then -- スト6風フレームメーター -- 1:OFF, 2:ON:大表示, 3:ON:大表示(+1P情報), 4:ON:大表示(+2P情報)
-					local startup, total, draw_label = frame_meter.draw_sf6(p, frame_meter.y_offset + get_line_height(p1 and 0 or 1.5))
+					local startup, total, draw_label = frame_meter.draw_sf6(p, frame_meter.y_offset + draw.line_height(p1 and 0 or 1.5))
 					table.insert(draw_frame_labels, { total = total, func = draw_label })
 				end
 				if i == 2 then for j, draw in ipairs(draw_frame_labels) do draw.func(draw_frame_labels[3 - j].total) end end
 			end
 		end,
 		position = function()
-			local _draw_text = draw_text -- draw_text_with_shadow
+			local _draw_text = draw.text -- draw.text_with_shadow
 			-- キャラの向きとキャラ間の距離表示
 			-- 向き・距離・位置表示 1;OFF 2:ON 3:向き・距離のみ 4:位置のみ
 			if global.disp_pos > 1 then
-				local col, y4, y5, y6 = 0xA0303030, get_line_height(2.3), get_line_height(0.3), scr.height - get_line_height(1.5)
-				scr:draw_box(88, y6, scr.width - 88, y6 + get_line_height(), 0, col)
+				local col, y4, y5, y6 = 0xA0303030, draw.line_height(2.3), draw.line_height(0.3), scr.height - draw.line_height(1.5)
+				scr:draw_box(88, y6, scr.width - 88, y6 + draw.line_height(), 0, col)
 				for i, p in ipairs(players) do
 					local flip       = p.flip_x == 1 and ">" or "<" -- 見た目と判定の向き
 					local side       = p.block_side == 1 and ">" or "<" -- ガード方向や内部の向き 1:右向き -1:左向き
@@ -7076,9 +6936,9 @@ rbff2.startplugin  = function()
 					if global.disp_pos == 2 or global.disp_pos == 4 then
 						local tx1 = i == 1 and 36 or 167--193
 						local tx2 = i == 1 and 100 or 231--257
-						scr:draw_box(tx1, y5, tx1 + 63, y5 + get_line_height(2), 0, col)
-						scr:draw_box(tx2, y5, tx2 + 51, y5 + get_line_height(2), 0, col)
-						--_draw_text(i == 1 and "left" or "right", y5 - get_line_height(), { p.last_posx_txt, p.last_posy_txt })
+						scr:draw_box(tx1, y5, tx1 + 63, y5 + draw.line_height(2), 0, col)
+						scr:draw_box(tx2, y5, tx2 + 51, y5 + draw.line_height(2), 0, col)
+						--_draw_text(i == 1 and "left" or "right", y5 - draw.line_height(), { p.last_posx_txt, p.last_posy_txt })
 						_draw_text(tx1 + 1, y5, { p.last_posx_txt, p.last_posy_txt })
 						_draw_text(tx2 + 1, y5, { p.last_posz_txt, p.speed_txt })
 					end
@@ -7102,7 +6962,7 @@ rbff2.startplugin  = function()
 					ut.frame_to_time(recording.max_frames - #recording.active_slot.store)
 				scr:draw_box(235, 200, 315, 224, 0, 0xA0303030)
 				for i, info in ipairs(recording.info) do
-					draw_text(239, 204 + get_line_height(i - 1), string.format(info.label, recording.last_slot or "-", time), info.col)
+					draw.text(239, 204 + draw.line_height(i - 1), string.format(info.label, recording.last_slot or "-", time), info.col)
 				end
 			end
 		end,
@@ -8492,7 +8352,7 @@ rbff2.startplugin  = function()
 			if row.title then
 				-- ラベルだけ行
 				scr:draw_box(mx1, my1, mx2, my2, 0xFF484848, 0xFF484848)
-				draw_text("center", y + 1, row[1], 0xFFFFFFFF)
+				draw.text("center", y + 1, row[1], 0xFFFFFFFF)
 			else
 				-- 通常行 ラベル部分
 				scr:draw_box(mx1, my1, mx2, my2, c2, c1)
@@ -8503,20 +8363,20 @@ rbff2.startplugin  = function()
 					scr:draw_box(mx1, y + 7.0, mx2, my2, 0xFFB8B8B8, 0xFFB8B8B8)
 					scr:draw_box(mx1, y + 8.0, mx2, my2, 0xFFA8A8A8, 0xFFA8A8A8)
 				end
-				draw_text(mx1 + 6.5, y + 1.5, row[1], c4)
-				draw_text(mx1 + 6, y + 1, row[1], c3)
+				draw.text(mx1 + 6.5, y + 1.5, row[1], c4)
+				draw.text(mx1 + 6, y + 1, row[1], c3)
 				if row[2] then
 					-- 通常行 オプション部分
 					local col_pos_num = menu.current.pos.col[i] or 1
 					if col_pos_num > 0 then
 						local opt_txt = string.format("%s", row[2][col_pos_num])
-						draw_text(tx1 + 5.5, y + 1.5, opt_txt, c4)
+						draw.text(tx1 + 5.5, y + 1.5, opt_txt, c4)
 						local opt_txt_col = col_pos_num == 1 and c3 or c6 -- TODO デフォルト設定の組み込み
-						draw_text(tx1 + 5.0, y + 1.0, opt_txt, opt_txt_col)
+						draw.text(tx1 + 5.0, y + 1.0, opt_txt, opt_txt_col)
 						-- オプション部分の左右移動可否の表示
 						if i == menu.current.pos.row then
-							draw_text(tx1, y + 1, "<", col_pos_num == 1 and c5 or c3)
-							draw_text(mx2 - 7, y + 1, ">", col_pos_num == #row[2] and c5 or c3)
+							draw.text(tx1, y + 1, "<", col_pos_num == 1 and c5 or c3)
+							draw.text(mx2 - 7, y + 1, ">", col_pos_num == #row[2] and c5 or c3)
 						end
 					end
 				end
@@ -8527,23 +8387,23 @@ rbff2.startplugin  = function()
 			end
 			if i == menu.current.pos.offset then
 				if menu.current.name then
-					draw_text("center", menu_top_y - menu_row_height, menu.current.name, 0xFFFFFFFF)
+					draw.text("center", menu_top_y - menu_row_height, menu.current.name, 0xFFFFFFFF)
 				end
 				local txt, c6 = "▲", 0xFF404040
 				if 1 < menu.current.pos.offset then
 					txt, c6 = "▲", 0xFFC0C0C0 - (0x00080808 * math.abs(deep - 10)) -- 残メニューマークのビカビカ処理
 				end
-				draw_text("center", y + 1 - 10, txt, c6) -- 上にメニューあり
+				draw.text("center", y + 1 - 10, txt, c6) -- 上にメニューあり
 			end
 			if i == menu_max then
 				if menu.current.desc then
-					draw_text("center", y + 2 + menu_row_height * 2, menu.current.desc, 0xFFFFFFFF)
+					draw.text("center", y + 2 + menu_row_height * 2, menu.current.desc, 0xFFFFFFFF)
 				end
 				local txt, c6 = "▼", 0xFF404040
 				if menu.current.pos.offset + menu.max_row < #menu.current.list then
 					txt, c6 = "▼", 0xFFF0F0F0 - (0x00080808 * math.abs(deep - 10)) -- 残メニューマークのビカビカ処理
 				end
-				draw_text("center", y + 1 + menu_row_height, txt, c6) -- 下にメニューあり
+				draw.text("center", y + 1 + menu_row_height, txt, c6) -- 下にメニューあり
 			end
 			row_num = row_num + 1
 		end

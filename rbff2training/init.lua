@@ -43,6 +43,7 @@ local ignore_files = {
     ["rnd_picker.lua"] = true,
     ["frame_meter.lua"] = true,
     ["frame_txt.lua"] = true,
+    ["draw.lua"] = true,
 }
 local lfs = require("lfs")
 local directory = "rbff2training"
