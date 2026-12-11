@@ -97,6 +97,14 @@ class BusTest(MockTestCase):
 			space:write_u16(0x100400, 0) space:read_u16(0x100400)""")
         self.assertEqual(list(self.lua.globals().order.values()), ["wnew", "wold", "rold", "rnew"])
 
+    def test_reinstall_makes_tap_newest(self):
+        self.run_lua("""order = {}
+			local old = space:install_write_tap(0x100400, 0x100401, "old", function() table.insert(order, "old") end)
+			space:install_write_tap(0x100400, 0x100401, "new", function() table.insert(order, "new") end)
+			old:reinstall()
+			space:write_u16(0x100400, 0)""")
+        self.assertEqual(list(self.lua.globals().order.values()), ["old", "new"])
+
     def test_remove_and_reinstall(self):
         calls = self.taps("write", 0x100400, 0x100401)
         self.run_lua("tap_t:remove() space:write_u8(0x100400, 1) tap_t:reinstall() space:write_u8(0x100400, 2)")

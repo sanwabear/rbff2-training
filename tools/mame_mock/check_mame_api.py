@@ -14,7 +14,7 @@ from luaparser import ast
 from luaparser import astnodes as A
 
 from mock_runtime import BOTH, DEFAULT_LUA_DIR, LUA_DIR_ENV, REPO_ROOT, MockMame, load_api, load_p1, rom_zip_path
-from scenarios import SCENARIOS, Driver
+from scenarios import all_scenarios, play
 
 GLOBAL_TYPES = {"emu": "emu", "manager": "manager"}
 
@@ -43,10 +43,9 @@ def static_failures(file: str, tree, api: dict[str, dict[str, str]]) -> list[str
 def dynamic_check(lua_dir: Path, rom: bytes) -> tuple[list[str], dict[str, int]]:
     """各場面をモックで動かし、API の違反と、参照したメンバの回数を集める。"""
     failures, usage = [], {}
-    for scenario in SCENARIOS:
+    for scenario in all_scenarios():
         with MockMame(lua_dir=lua_dir, rom=rom) as mock:
-            mock.boot()
-            scenario.run(Driver(mock))
+            play(mock, scenario)
             failures += [f"[{scenario.name}] {v}" for v in sorted(set(mock.ctl.violations.values()))]
             for name, count in mock.ctl.usage.items():
                 usage[name] = usage.get(name, 0) + count
@@ -57,8 +56,8 @@ def main() -> int:
     lua_dir = Path(os.environ.get(LUA_DIR_ENV, DEFAULT_LUA_DIR))
     api = load_api()
     failures: list[str] = []
-    for path in sorted(lua_dir.glob("*.lua")):
-        failures += static_failures(path.name, ast.parse(path.read_text(encoding="utf-8")), api)
+    for path in sorted(lua_dir.rglob("*.lua")):
+        failures += static_failures(path.relative_to(lua_dir).as_posix(), ast.parse(path.read_text(encoding="utf-8")), api)
     print(f"[静的] Lua: {lua_dir}")
 
     image = load_p1(rom_zip_path(REPO_ROOT))
@@ -67,7 +66,7 @@ def main() -> int:
     else:
         dynamic, usage = dynamic_check(lua_dir, image.program)
         failures += dynamic
-        print(f"[動的] 場面 {len(SCENARIOS)} 個で参照した MAME の API（{len(usage)} 種類）")
+        print(f"[動的] 場面 {len(all_scenarios())} 個で参照した MAME の API（{len(usage)} 種類）")
         for name in sorted(usage):
             print(f"  {name}")
     print(f"[失敗] {len(failures)} 件")

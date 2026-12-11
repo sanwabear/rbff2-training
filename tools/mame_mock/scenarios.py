@@ -5,7 +5,9 @@
 """
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Callable
 
 # 入力レジスタ。負論理であり、押したボタンのビットを 0 にする。
@@ -43,6 +45,7 @@ class Driver:
     def __init__(self, mock):
         self.mock = mock
         self.ctl = mock.ctl
+        self.replay = None
 
     def poke(self, addr: int, size: int, value: int) -> None:
         self.ctl.poke(addr, size, value)
@@ -92,6 +95,44 @@ def menu(d: Driver) -> None:
 class Scenario:
     name: str
     run: Callable[[Driver], None]
+    prepare: Callable[[Driver], None] | None = None  # プラグインの起動前に呼ぶ
 
 
 SCENARIOS = (Scenario("boot", boot), Scenario("match", match), Scenario("menu", menu))
+
+REC_DIR_ENV = "RBFF2_REC_DIR"
+DEFAULT_REC_DIR = Path(__file__).resolve().parents[2] / "game" / "rec"
+REC_SUFFIX = ".rbrec"
+
+
+def replay_scenario(path: Path) -> Scenario:
+    """rbff2training/rec/recorder.lua の記録を再生する場面。再生の忠実度は Driver.replay に残る。"""
+
+    def prepare(d: Driver) -> None:
+        d.replay = d.mock.lua.eval("function(ctl, data) return require('replay').new(ctl, data) end")(d.ctl, path.read_bytes())
+
+    def run(d: Driver) -> None:
+        for _ in range(d.replay.total_frames):
+            d.mock.step(on_cpu=d.replay.apply_frame)
+            d.replay.check()
+
+    return Scenario(f"rec:{path.stem}", run, prepare)
+
+
+def recorded_scenarios() -> tuple[Scenario, ...]:
+    rec_dir = Path(os.environ.get(REC_DIR_ENV, DEFAULT_REC_DIR))
+    return tuple(replay_scenario(p) for p in sorted(rec_dir.glob(f"*{REC_SUFFIX}"))) if rec_dir.is_dir() else ()
+
+
+def play(mock, scenario: Scenario) -> Driver:
+    """プラグインを起動して場面を動かす。起動前の準備がある場面は先に準備する。"""
+    driver = Driver(mock)
+    if scenario.prepare:
+        scenario.prepare(driver)
+    mock.boot()
+    scenario.run(driver)
+    return driver
+
+
+def all_scenarios() -> tuple[Scenario, ...]:
+    return SCENARIOS + recorded_scenarios()

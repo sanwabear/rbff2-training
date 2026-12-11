@@ -123,16 +123,17 @@ def print_ranking(title: str, rows: list[tuple[str, FunctionStats]], key, limit:
 
 def main() -> int:
     lua_dir = Path(os.environ.get(LUA_DIR_ENV, DEFAULT_LUA_DIR))
-    paths = sorted(lua_dir.glob("*.lua"))
+    paths = sorted(lua_dir.rglob("*.lua"))
     print(f"Lua: {lua_dir}（{len(paths)} ファイル）")
     failures: list[str] = []
     rows: list[tuple[str, FunctionStats]] = []
-    trees = {path.name: ast.parse(path.read_text(encoding="utf-8")) for path in paths}
+    trees = {path.relative_to(lua_dir).as_posix(): ast.parse(path.read_text(encoding="utf-8")) for path in paths}
     for path in paths:
-        analyzer = analyze(trees[path.name])
-        failures += global_failures(path.name, analyzer.globals)
-        failures += limit_failures(path.name, analyzer.functions)
-        rows += [(path.name, f) for f in analyzer.functions]
+        name = path.relative_to(lua_dir).as_posix()
+        analyzer = analyze(trees[name])
+        failures += global_failures(name, analyzer.globals)
+        failures += limit_failures(name, analyzer.functions)
+        rows += [(name, f) for f in analyzer.functions]
     failures += module_registration_failures(lua_dir, trees)
     compile_errors, compile_skipped = compile_failures(paths)
     failures += compile_errors

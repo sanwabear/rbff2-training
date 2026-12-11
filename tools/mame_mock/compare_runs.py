@@ -13,7 +13,7 @@ import tempfile
 from pathlib import Path
 
 from mock_runtime import DEFAULT_LUA_DIR, PAIRS_ORDERS, REPO_ROOT, SORTED, MockMame, load_p1, rom_zip_path
-from scenarios import SCENARIOS, Driver
+from scenarios import all_scenarios, play
 
 PLUGIN_DIR = "rbff2training"
 REPORT_LIMIT = 5
@@ -28,8 +28,7 @@ def _values(lua_seq) -> list:
 
 def run_scenario(lua_dir: Path, scenario, rom: bytes, pairs_order: str | None) -> dict:
     with MockMame(lua_dir=lua_dir, rom=rom, pairs_order=pairs_order) as mock:
-        mock.boot()
-        scenario.run(Driver(mock))
+        driver = play(mock, scenario)
         ctl = mock.ctl
         rom_patch, ram = ctl.memory_state()
         return {
@@ -37,6 +36,8 @@ def run_scenario(lua_dir: Path, scenario, rom: bytes, pairs_order: str | None) -
             "log": [tuple(str(v).replace(mock.home, HOME_MARK) for v in _values(entry)) for entry in ctl.logs.values()],
             "errors": [entry["message"].replace(mock.home, HOME_MARK) for entry in ctl.errors.values()],
             "violations": list(ctl.violations.values()),
+            "replay": None if driver.replay is None else {
+                key: driver.replay[key] for key in ("total_frames", "read_mismatches", "checksum_mismatches", "first_mismatch_frame")},
             "request": [tuple(_values(entry)) for entry in ctl.requests.values()],
             "rom": dict(rom_patch.items()),
             "ram": dict(ram.items()),
@@ -92,13 +93,17 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="compare_runs_") as tmp:
         base_dir = export_revision(args.base, Path(tmp))
         print(f"比較元: {args.base}　比較先: {args.lua_dir}　pairs: {args.pairs_order}")
-        for scenario in SCENARIOS:
+        for scenario in all_scenarios():
             base = run_scenario(base_dir, scenario, image.program, args.pairs_order)
             head = run_scenario(args.lua_dir, scenario, image.program, args.pairs_order)
             diffs = diff_traces(base, head)
             draws = sum(len(cmds) for cmds in head["draw"].values())
             print(f"[{scenario.name}] {len(head['draw']) - 1} フレーム、描画 {draws} 件、"
                   f"Lua エラー {len(head['errors'])} 件、差分 {len(diffs)} 件")
+            if head["replay"]:
+                r = head["replay"]
+                print(f"  再生の忠実度: 読み出しの不一致 {r['read_mismatches']} 件、RAM のチェックサムの不一致 "
+                      f"{r['checksum_mismatches']}/{r['total_frames']} フレーム（最初 {r['first_mismatch_frame']}）")
             for line in diffs[:REPORT_LIMIT]:
                 print(f"  差分: {line}")
             for message in sorted(set(head["errors"]))[:REPORT_LIMIT]:

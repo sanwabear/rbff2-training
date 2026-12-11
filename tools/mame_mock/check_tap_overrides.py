@@ -10,17 +10,16 @@ import sys
 from pathlib import Path
 
 from mock_runtime import DEFAULT_LUA_DIR, LUA_DIR_ENV, REPO_ROOT, MockMame, load_p1, rom_zip_path
-from scenarios import SCENARIOS, Driver
+from scenarios import all_scenarios, play
 
 
 def find_overrides(lua_dir: Path, rom: bytes) -> list[str]:
     records: set[str] = set()
-    for scenario in SCENARIOS:
+    for scenario in all_scenarios():
         with MockMame(lua_dir=lua_dir, rom=rom) as mock:
             found = mock.lua.table()
             mock.lua.eval("function(records) require('override_probe')(require('rbff2training/util'), records) end")(found)
-            mock.boot()
-            scenario.run(Driver(mock))
+            play(mock, scenario)
             records |= set(found.values())
     return sorted(records)
 

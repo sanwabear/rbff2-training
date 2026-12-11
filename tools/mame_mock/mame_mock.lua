@@ -237,8 +237,16 @@ M.new = function(opts)
 	local install_tap = function(mode, start, stop, name, callback)
 		local tap = { start = start & ~1, stop = stop | 1, name = name, callback = callback, installed = true }
 		table.insert(taps[mode], tap)
+		-- MAME の reinstall は外してから仕掛け直すため、仕掛け直した tap が最も新しくなる
+		local reinstall = function()
+			for i, t in ipairs(taps[mode]) do
+				if t == tap then table.remove(taps[mode], i) break end
+			end
+			table.insert(taps[mode], tap)
+			tap.installed = true
+		end
 		return object("mempassthrough", {
-			reinstall = function() tap.installed = true end,
+			reinstall = reinstall,
 			remove = function() tap.installed = false end,
 			addrstart = start, addrend = stop, name = name,
 		})
@@ -397,6 +405,15 @@ M.new = function(opts)
 	ctl.cpu_write = function(pc, addr, size, value)
 		cpu_state.CURPC, cpu_state.PC = pc, pc
 		write_bytes(addr, size, value)
+	end
+	-- 16ビットのバスへの1回のアクセス。記録の再生に使う。
+	ctl.cpu_bus_write = function(pc, offset, data, mask)
+		cpu_state.CURPC, cpu_state.PC = pc, pc
+		bus_write(offset, data, mask)
+	end
+	ctl.cpu_bus_read = function(pc, offset, mask)
+		cpu_state.CURPC, cpu_state.PC = pc, pc
+		return bus_read(offset, mask)
 	end
 	-- tap を通さずにメモリを読み書きする（初期状態の設定と検証用）。
 	ctl.peek = function(addr, size) return direct_read(addr, size or 1) end
