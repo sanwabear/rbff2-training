@@ -1466,7 +1466,6 @@ rbff2.startplugin  = function()
 			dummy_wakeup    = wakeup_type.none, -- なし, リバーサル, テクニカルライズ, グランドスウェー, 起き上がり攻撃
 
 			bs              = false,     -- ブレイクショット
-			bs_hook         = nil,       -- ランダムで選択されたブレイクショット
 			bs_count        = -1,        -- ブレイクショットの実施カウント
 
 			rvs_hook        = nil,       -- ランダムで選択されたリバーサル
@@ -1699,7 +1698,6 @@ rbff2.startplugin  = function()
 			p.combo.state = "reload"
 			p.rvs_count = -1 -- リバサガードカウンター初期化
 			p.bs_count  = -1 -- BSガードカウンター初期化
-			p.bs_hook  = nil -- キャラとBSセット
 			p.enc_hook = nil -- 邀撃動作セット
 			p.fol_hook = nil -- 自動必殺技セット
 			p.rvs_hook = nil -- キャラとリバサセット
@@ -2217,9 +2215,7 @@ rbff2.startplugin  = function()
 			end,
 			[{ addr = 0xB9, filter = { 0x396B4, 0x39756 } }] = function(data, ret)
 				--p.on_bs_check = now()
-				if p.hook ~= p.bs_hook then
-					if p.rvs_hook_wp then ret.value = 0x00 end -- 自動BS以外の発動を阻止
-				end
+				if p.hook and p.rvs_hook_wp then ret.value = 0x00 end -- 自動BS以外の発動を阻止
 			end, -- BSの技IDチェック
 			[0xBB] = function(data, ret)
 				if p.mos_filter(0xBB, data, ret) then return end
@@ -5267,22 +5263,16 @@ rbff2.startplugin  = function()
 			local falling, rising = p.falling or op.falling, p.rising or op.rising
 			if aaa.atk_only == 1 then -- 1:OFF
 				other_cond = true
-				--falling, rising = p.falling or op.falling, p.rising or op.rising
 			elseif aaa.atk_only == 2 then -- 2:相手の攻撃に反応
 				-- 自身の flag_c4 と flag_c8 が 0 であることは関数の先頭で確認済み
 				other_cond = 0 < (op.flag_c4 | op.flag_c8)
-				--falling, rising = op.falling, op.rising
 			elseif aaa.atk_only == 3 then -- 3:相手の移動中に発動
 				other_cond = ut.tstb(op.flag_c8, db.flag_c8.normal_atk) or op.thrust ~= 0 or op.inertia ~= 0 or op.thrusty ~= 0
-				--falling, rising = op.falling, op.rising
 			elseif aaa.atk_only == 4 then -- 4:自身の動作中に発動
 				-- 自身の flag_c8 が 0 であることは関数の先頭で確認済みのため移動量だけで判定する
 				other_cond = p.in_naked == true and (p.thrust ~= 0 or p.inertia ~= 0 or p.thrusty ~= 0)
-				--falling, rising = p.falling , p.rising
 			end
 			local closing, expanding = p.closing or op.closing, p.expanding or op.expanding
-			local xa, ya, za, zfa, jfa, dfa = false, false, false, false, false, false
-			local xlabel, ylabel, zlabel, zflabel, label, jflabel, dflabel
 			local chk_rise = aaa.rise_limit > 0 -- この高さより上昇時
 			local chk_fall = aaa.fall_limit > 0 -- この高さより下降時
 			local chk_fwd  = aaa.fwd_limit  > 0 -- この間合いより近づいた時
@@ -5310,95 +5300,41 @@ rbff2.startplugin  = function()
 				on_jump    = global.frame_number - (p.on_air or 0) + 1
 			elseif op.in_air then
 				on_jump    = global.frame_number - (op.on_air or 0) + 1
-			end			
+			end
 			local on_dash
 			if p.in_dash then
 				on_dash    = global.frame_number - (p.on_dash or 0) + 1
 			elseif op.in_dash then
 				on_dash    = global.frame_number - (op.on_dash or 0) + 1
 			end
-			--[[
-			label = string.format("%s %s %4s op:%4s %3s %4s %7s %3s",
-				global.frame_number,
-				p.num,
-				p.falling == true and "fall" or (p.rising == true and "rise" or ""),
-				op.falling == true and "fall" or (op.rising == true and "rise" or ""),
-				closing == true and "clo" or (expanding == true and "exp" or ""),
-				p.in_dash == true and "dash" or "",
-				op.main_in == true and string.format("main%3d", on_to_main) or (op.sway_out == true and string.format("sway%3d", on_to_sway) or ""),
-				other_cond == true and "oth" or "")
-			]]
 			if other_cond == true then
-				-- この高さより上昇時
-				-- この高さより下降時
-				if not chk_fall and not chk_rise then
-					ya = true -- 非ジャンプ全般
-				elseif falling and chk_fall and aaa.fall_limit >= abs_elev then -- ジャンプ下り
-					ylabel = label and string.format("%3d %2s %3d", aaa.fall_limit, ">=", abs_elev) or nil
-					ya = true
-				elseif rising and chk_rise and aaa.rise_limit <= abs_elev then -- ジャンプ上り
-					ylabel = label and string.format("%3d %2s %3d", aaa.rise_limit, "<=", abs_elev) or nil
-					ya = true
-				end
-				-- この間合いより近づいた時
-				-- この間合いより遠のいた時
-				local p_space, fwd_limit, bak_limit = abs_space, aaa.fwd_limit, aaa.bak_limit
-				if p.push_box and op.push_box and not p.in_sway_line and not op.in_sway_line then
+				-- 各条件は、指定がなければ成立とし、指定があればいずれかの向きで成立すれば成立とする
+				local ya = (not chk_fall and not chk_rise) or -- 非ジャンプ全般
+					(falling and chk_fall and aaa.fall_limit >= abs_elev) or -- ジャンプ下り
+					(rising and chk_rise and aaa.rise_limit <= abs_elev) -- ジャンプ上り
+				local fwd_limit, bak_limit = aaa.fwd_limit, aaa.bak_limit
+				if (chk_fwd or chk_bak) and p.push_box and op.push_box and not p.in_sway_line and not op.in_sway_line then
 					local a1, a2, b1, b2 = p.push_box.left, p.push_box.right, op.push_box.left, op.push_box.right
 					local space_limit = math.min(math.abs(a1 - b1), math.abs(a1 - b2), math.abs(a2 - b1), math.abs(a2 - b2))
 					fwd_limit = math.max(fwd_limit, space_limit)
 					bak_limit = math.max(bak_limit, space_limit)
 				end
-				if not chk_fwd and not chk_bak then
-					xa = true -- 間合い指定なし
-				elseif closing and chk_fwd and fwd_limit >= p_space then -- 接近
-					xlabel = label and string.format("%3d %2s %3d", fwd_limit, ">=", p_space) or nil
-					xa = true
-				elseif expanding and chk_bak and bak_limit <= p_space then -- 離遠
-					xlabel = label and string.format("%3d %2s %3d", bak_limit, "<=", p_space) or nil
-					xa = true
-				end
-				-- この奥行より近づいた時
-				-- この奥行より遠のいた時
-				if not chk_main and not chk_sway then
-					za = true -- 非スゥエー全般
-				elseif op.main_in and chk_main and aaa.main_limit >= abs_depth then -- メインラインへ移動中
-					zlabel = label and string.format("%3d %2s %3d", aaa.main_limit, ">=", abs_depth) or nil
-					za = true
-				elseif op.sway_out and chk_sway and aaa.sway_limit <= abs_depth then -- スゥエーラインへ移動中
-					zlabel = label and string.format("%3d %2s %3d", aaa.sway_limit, "<=", abs_depth) or nil
-					za = true
-				end
-				-- 対メインからのフレーム
-				-- スウェーからのフレーム
-				if not chk_main_f and not chk_sway_f then
-					zfa = true -- 非スゥエー全般
-				elseif on_to_main and chk_main_f and aaa.main_lmt_f <= on_to_main then -- メインラインへ移動中
-					zflabel = label and string.format("%3d %2s %3d", aaa.main_lmt_f, "<=", on_to_main) or nil
-					zfa = true
-				elseif on_to_sway and chk_sway_f and aaa.sway_lmt_f <= on_to_sway then -- スゥエーラインへ移動中
-					zflabel = label and string.format("%3d %2s %3d", aaa.sway_lmt_f, "<=", on_to_sway) or nil
-					zfa = true
-				end
-				-- ジャンプからのフレーム（スウェーと同じく指定フレーム以降に発動する）
-				if not chk_jump_f then
-					jfa = true
-				elseif on_jump and chk_jump_f and aaa.jump_lmt_f <= on_jump then -- ジャンプからのフレーム
-					jflabel = label and string.format("%3d %2s %3d", aaa.jump_lmt_f, "<=", on_jump) or nil
-					jfa = true
-				end
-				-- ダッシュ/飛び退きからのフレーム（スウェーと同じく指定フレーム以降に発動する）
-				if not chk_dash_f then
-					dfa = true
-				elseif on_dash and chk_dash_f and aaa.dash_lmt_f <= on_dash then -- ダッシュ/飛び退きからのフレーム
-					dflabel = label and string.format("%3d %2s %3d", aaa.dash_lmt_f, "<=", on_dash) or nil
-					dfa = true
+				local xa = (not chk_fwd and not chk_bak) or -- 間合い指定なし
+					(closing and chk_fwd and fwd_limit >= abs_space) or -- 接近
+					(expanding and chk_bak and bak_limit <= abs_space) -- 離遠
+				local za = (not chk_main and not chk_sway) or -- 非スゥエー全般
+					(op.main_in and chk_main and aaa.main_limit >= abs_depth) or -- メインラインへ移動中
+					(op.sway_out and chk_sway and aaa.sway_limit <= abs_depth) -- スゥエーラインへ移動中
+				-- フレーム指定はすべて指定フレーム以降に発動する
+				local zfa = (not chk_main_f and not chk_sway_f) or -- 非スゥエー全般
+					(on_to_main and chk_main_f and aaa.main_lmt_f <= on_to_main) or -- メインラインへ移動中
+					(on_to_sway and chk_sway_f and aaa.sway_lmt_f <= on_to_sway) -- スゥエーラインへ移動中
+				local jfa = not chk_jump_f or (on_jump and aaa.jump_lmt_f <= on_jump)
+				local dfa = not chk_dash_f or (on_dash and aaa.dash_lmt_f <= on_dash)
+				if xa and ya and za and zfa and jfa and dfa then
+					executable, log = true, "input_enc"
 				end
 			end
-			if xa and ya and za and zfa and jfa and dfa then
-				if label then ut.printf("%s Y:%s X:%s Z:%s Zf:%s Jf:%s Df:%s ", label, ylabel, xlabel, zlabel, zflabel, jflabel, dflabel) end
-				executable, log = true, "input_enc"
-			elseif label then ut.printf("%s Y:%3d X:%3d Z:%3d ^f:%3d vf:%3d J:%3d D:%3d", label, abs_elev, abs_space, abs_depth, on_to_sway, on_to_main, on_jump, on_dash) end
 		end
 		return executable, log
 	end
@@ -5406,7 +5342,7 @@ rbff2.startplugin  = function()
 		local otg
 		local op = p.op
 		-- 自動ダウン追撃
-		if p.in_naked == true and (op.act == 0x190 or op.act == 0x192 or op.act == 0x18E or op.act == 0x13B) then
+		if p.in_naked == true and db.otg_down_acts[op.act] then
 			if p.encounter.otg_throw and p.char_data.otg_throw then
 				otg = p.char_data.otg_throw -- 自動ダウン投げ
 			end
@@ -5585,7 +5521,6 @@ rbff2.startplugin  = function()
 	end
 
 	tra_sub.controll_dummy_p = function(p)
-		p.bs_hook = nil
 		p.enc_hook = nil
 		p.fol_hook = nil
 		p.rvs_hook = nil
@@ -5642,15 +5577,8 @@ rbff2.startplugin  = function()
 				4. 邀撃動作
 			5. 通常動作モードにガード方向を追加する
 		]]
-		-- BS判定 回数の状態管理もあるので実施必須
-		--local bs_hook = tra_sub.controll_dummy_breakshot(p)
 		-- リバーサル判定 回数の状態管理もあるので実施必須
 		local rvs_hook, rvs_log, reset_rvs = tra_sub.controll_dummy_reversal(p)
-		--if bs_hook then
-		--	p.bs_hook = bs_hook
-		--	p.input_any(bs_hook, "bs_hook")
-		--	return
-		--end
 		if rvs_hook then
 			p.rvs_hook = rvs_hook
 			if reset_rvs then p.reset_cmd_hook(reset_rvs, rvs_log) end
