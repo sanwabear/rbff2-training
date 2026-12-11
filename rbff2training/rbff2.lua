@@ -2558,8 +2558,6 @@ rbff2.startplugin  = function()
 				local sp = p.hook
 				if not sp then return end
 				if sp.cmd then return end
-				-- BS発動時はその他自動動作を抑止する
-				if (sp ~= p.rvs_hook_wp or sp ~= p.enc_hook) and sp == p.bs_hook and p.base ~= 0x5893A then return end
 				if sp.ver then
 					if p.hook_log > 1 then ut.printf("%s hook1 P%s ver A3:%X A4:%X", now(), p.num, sp.id or 0, sp.ver or 0) end
 					mem.w08(p.addr.base + 0xA3, sp.id)
@@ -5271,13 +5269,15 @@ rbff2.startplugin  = function()
 				other_cond = true
 				--falling, rising = p.falling or op.falling, p.rising or op.rising
 			elseif aaa.atk_only == 2 then -- 2:相手の攻撃に反応
-				other_cond = p.flag_c4 == 0 and p.flag_c8 == 0 and 0 < (op.flag_c4 | op.flag_c8)
+				-- 自身の flag_c4 と flag_c8 が 0 であることは関数の先頭で確認済み
+				other_cond = 0 < (op.flag_c4 | op.flag_c8)
 				--falling, rising = op.falling, op.rising
 			elseif aaa.atk_only == 3 then -- 3:相手の移動中に発動
-				other_cond = p.flag_c4 == 0 and p.flag_c8 == 0 and (ut.tstb(op.flag_c8, db.flag_c8.normal_atk) or op.thrust ~= 0 or op.inertia ~= 0 or op.thrusty ~= 0)
+				other_cond = ut.tstb(op.flag_c8, db.flag_c8.normal_atk) or op.thrust ~= 0 or op.inertia ~= 0 or op.thrusty ~= 0
 				--falling, rising = op.falling, op.rising
 			elseif aaa.atk_only == 4 then -- 4:自身の動作中に発動
-				other_cond = p.in_naked == true and (ut.tstb(p.flag_c8, db.flag_c8.normal_atk) or p.thrust ~= 0 or p.inertia ~= 0 or p.thrusty ~= 0)
+				-- 自身の flag_c8 が 0 であることは関数の先頭で確認済みのため移動量だけで判定する
+				other_cond = p.in_naked == true and (p.thrust ~= 0 or p.inertia ~= 0 or p.thrusty ~= 0)
 				--falling, rising = p.falling , p.rising
 			end
 			local closing, expanding = p.closing or op.closing, p.expanding or op.expanding
@@ -5347,7 +5347,7 @@ rbff2.startplugin  = function()
 					local a1, a2, b1, b2 = p.push_box.left, p.push_box.right, op.push_box.left, op.push_box.right
 					local space_limit = math.min(math.abs(a1 - b1), math.abs(a1 - b2), math.abs(a2 - b1), math.abs(a2 - b2))
 					fwd_limit = math.max(fwd_limit, space_limit)
-					bak_limit = math.max(fwd_limit, space_limit)
+					bak_limit = math.max(bak_limit, space_limit)
 				end
 				if not chk_fwd and not chk_bak then
 					xa = true -- 間合い指定なし
@@ -5380,18 +5380,18 @@ rbff2.startplugin  = function()
 					zflabel = label and string.format("%3d %2s %3d", aaa.sway_lmt_f, "<=", on_to_sway) or nil
 					zfa = true
 				end
-				-- ジャンプからのフレーム
+				-- ジャンプからのフレーム（スウェーと同じく指定フレーム以降に発動する）
 				if not chk_jump_f then
 					jfa = true
-				elseif on_jump and chk_jump_f and aaa.jump_lmt_f == on_jump then -- ジャンプからのフレーム
-					jflabel = label and string.format("%3d %2s %3d", aaa.jump_lmt_f, "==", on_jump) or nil
+				elseif on_jump and chk_jump_f and aaa.jump_lmt_f <= on_jump then -- ジャンプからのフレーム
+					jflabel = label and string.format("%3d %2s %3d", aaa.jump_lmt_f, "<=", on_jump) or nil
 					jfa = true
 				end
-				-- ダッシュ/飛び退きからのフレーム
+				-- ダッシュ/飛び退きからのフレーム（スウェーと同じく指定フレーム以降に発動する）
 				if not chk_dash_f then
 					dfa = true
-				elseif on_dash and chk_dash_f and aaa.dash_lmt_f == on_dash then -- ダッシュ/飛び退きからのフレーム
-					dflabel = label and string.format("%3d %2s %3d", aaa.dash_lmt_f, "==", on_dash) or nil
+				elseif on_dash and chk_dash_f and aaa.dash_lmt_f <= on_dash then -- ダッシュ/飛び退きからのフレーム
+					dflabel = label and string.format("%3d %2s %3d", aaa.dash_lmt_f, "<=", on_dash) or nil
 					dfa = true
 				end
 			end
@@ -5406,7 +5406,7 @@ rbff2.startplugin  = function()
 		local otg
 		local op = p.op
 		-- 自動ダウン追撃
-		if p.in_naked == true and op.act == 0x190 or op.act == 0x192 or op.act == 0x18E or op.act == 0x13B then
+		if p.in_naked == true and (op.act == 0x190 or op.act == 0x192 or op.act == 0x18E or op.act == 0x13B) then
 			if p.encounter.otg_throw and p.char_data.otg_throw then
 				otg = p.char_data.otg_throw -- 自動ダウン投げ
 			end
@@ -7602,6 +7602,8 @@ rbff2.startplugin  = function()
 			a.bak_range              = col[ 9]      --  9 この間合いより遠のいた時
 			a.main_limit             = col[10] - 1  -- 10 この奥行より近づいた時
 			a.sway_limit             = col[11] - 1  -- 11 この奥行より遠のいた時
+			-- 12〜15 の表示は「3F目」から始まるが値は 1 から始まる。相手の動作がゲームに反映されてから
+			-- 実質的に動作するのが 3F 目になるため、表示を 2F 進めている
 			a.main_lmt_f             = col[12] - 1  -- 12 対メイン発動からのフレーム
 			a.sway_lmt_f             = col[13] - 1  -- 13 スウェー発動からのフレーム
 			a.jump_lmt_f             = col[14] - 1  -- 14 ジャンプからのフレーム
