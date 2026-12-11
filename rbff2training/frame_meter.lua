@@ -353,7 +353,8 @@ M.new = function(deps)
 		local sep_count = 0
 
 		-- メインループ: フレーム描画
-		local start_ix = remain + 1
+		-- 表示幅を超えたら最新の1行分だけを描く。ちょうど2行のときに remain が0でも1行目を描かないようにする
+		local start_ix = max_x > limit and (max_x - limit + 1) or 1
 		for ix = start_ix, max_x do
 			local frame = frames[ix]
 			local ix_mod = (ix - 1) % limit
@@ -422,7 +423,8 @@ M.new = function(deps)
 		end
 
 		-- マスク描画（最適化: 条件を事前計算）
-		if limit ~= max_x then
+		-- ちょうど表示幅の倍数（1行または2行）のときは全セルが埋まっているのでマスクしない
+		if max_x % limit ~= 0 then
 			local mc1, mc2
 			if remain ~= 0 then
 				mc1, mc2 = 0xFF000000, 0xFF000000
