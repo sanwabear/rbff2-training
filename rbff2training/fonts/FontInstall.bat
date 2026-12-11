@@ -9,4 +9,4 @@ if exist "%LOCALAPPDATA%\Microsoft\Windows\Fonts\Noto Sans Mono CJK JP Bold.otf"
 )
 cscript .\fonts\FontInstall.vbs "Noto Sans Mono CJK JP Bold.otf"
 
-term:
+:term

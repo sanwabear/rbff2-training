@@ -4,6 +4,7 @@
 !README.md
 !LICENSE.md
 !.gitignore
+!.gitattributes
 *.bak*
 __pycache__/
 /rbff2training/capture/*

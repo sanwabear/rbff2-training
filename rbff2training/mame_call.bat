@@ -4,9 +4,13 @@ cd /d %~dp0
 @rem Noto Sans Mono CJK JP Boldフォントのインストール
 call fonts\FontInstall.bat
 
-if NOT exist mame.exe cd ..
-if NOT exist mame.exe cd ..
-if NOT exist mame.exe exit
+@rem Search parent directories for mame.exe and move there.
+@rem Loops once per path level, so the search reaches the drive root (cd .. at the root is a no-op).
+for %%d in ("%cd:\=" "%") do if NOT exist mame.exe cd ..
+if NOT exist mame.exe (
+	echo mame.exe not found in parent directories of "%~dp0"
+	exit /b 1
+)
 
 set common_opts=-rompath roms;C:\tools\roms\humblebundle_neogeo25th
 set common_opts=%common_opts% -bios unibios40 -confirm_quit -verbose -pause_brightness 1
