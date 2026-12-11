@@ -609,7 +609,21 @@ rbff2.startplugin  = function()
 		return ons
 	end
 	local get_onlist_enc       = function(p) return get_selected_menu(p, p.char_data and p.char_data.enc or nil, menu.enc_menus, 0, "enc") end
-	local get_onlist_rvs       = function(p) return get_selected_menu(p, p.char_data and p.char_data.rvs or nil, menu.rvs_menus, 0, "rvs") end
+	-- リバーサルで再生する記録スロット。recording.slot の作成後に設定する
+	local rvs_slot_hooks       = {}
+	-- キャラごとのリバーサルの候補（技の後に記録スロットを並べる）。メニューと抽選で同じ並びを使う
+	local rvs_choices          = {}
+	local get_rvs_choices      = function(char_data)
+		if not char_data or not char_data.rvs then return nil end
+		if not rvs_choices[char_data] then
+			local choices = {}
+			for _, hook in ipairs(char_data.rvs) do table.insert(choices, hook) end
+			for _, hook in ipairs(rvs_slot_hooks) do table.insert(choices, hook) end
+			rvs_choices[char_data] = choices
+		end
+		return rvs_choices[char_data]
+	end
+	local get_onlist_rvs       = function(p) return get_selected_menu(p, get_rvs_choices(p.char_data), menu.rvs_menus, 0, "rvs") end
 	local get_onlist_bs        = function(p) return get_selected_menu(p, p.char_data and p.char_data.bs  or nil, menu.bs_menus , 0, "bs" ) end
 	local get_onlist_fol       = function(p) return get_selected_menu(p, p.char_data and p.char_data.fol or nil, menu.fol_menus, 0, "fol") end
 	local get_next_xs          = function(ons) return (#ons > 0) and ons[math.random(#ons)] or nil end
@@ -1203,6 +1217,34 @@ rbff2.startplugin  = function()
 		},
 	}
 	for i = 1, 8 do table.insert(recording.slot, { side = 1, store = {}, name = string.format("スロット%s", i), num = i }) end
+	for _, slot in ipairs(recording.slot) do
+		table.insert(rvs_slot_hooks, {
+			name = string.format("記録%s", slot.name),
+			hook_type = hook_cmd_types.reversal,
+			common = true, -- 全キャラ共通の選択肢
+			replay_slot = slot,
+		})
+	end
+	-- 記録した1フレーム分の入力をフックに変換する。入力時と向きが変わっている場合は左右反転させる
+	recording.to_hook = function(p, store)
+		local reg_pcnt, on1f, on5f, hold = store.reg_pcnt, store.on1f, store.on5f, store.hold
+		if p.cmd_side ~= store.cmd_side then
+			local _4, _6 = db.cmd_bytes._4, db.cmd_bytes._6
+			local from, to
+			if ut.tstb(reg_pcnt, _4) then
+				from, to = _4, _6
+			elseif ut.tstb(reg_pcnt, _6) then
+				from, to = _6, _4
+			end
+			if from then
+				reg_pcnt = ut.hex_set(ut.hex_clear(reg_pcnt, from), to)
+				on1f = ut.hex_set(ut.hex_clear(on1f, from), to)
+				on5f = ut.hex_set(ut.hex_clear(on5f, from), to)
+				hold = ut.hex_set(ut.hex_clear(hold, from), to)
+			end
+		end
+		return { cmd = reg_pcnt, on1f = on1f, on5f = on5f, hold = hold }
+	end
 	local hitboxies_order                              = function(b1, b2) return (b1.id < b2.id) end
 	local ranges_order                                 = function(r1, r2) return (r1.within and 1 or -1) < (r2.within and 1 or -1) end
 	local get_object_by_addr                           = function(addr, default) return all_objects[addr] or default end              -- ベースアドレスからオブジェクト解決
@@ -1471,6 +1513,7 @@ rbff2.startplugin  = function()
 			rvs_hook        = nil,       -- ランダムで選択されたリバーサル
 			rvs_hook_wp     = nil,       -- ランダムで選択されたリバーサル
 			rvs_count       = -1,        -- リバーサルの実施カウント
+			rvs_replay      = nil,       -- 記録スロットのリバーサルの再生（slot, count）
 
 			enc_hook        = nil,       -- ランダムで選択された邀撃
 			fol_hook        = nil,       -- ランダムで選択された自動必殺技
@@ -1701,6 +1744,7 @@ rbff2.startplugin  = function()
 			p.enc_hook = nil -- 邀撃動作セット
 			p.fol_hook = nil -- 自動必殺技セット
 			p.rvs_hook = nil -- キャラとリバサセット
+			p.rvs_replay = nil -- 記録スロットのリバーサルの再生
 			p.onlist    = {
 				enc = get_onlist_enc(p),
 				rvs = get_onlist_rvs(p),
@@ -3352,23 +3396,8 @@ rbff2.startplugin  = function()
 		end
 		if not stop and store then
 			-- 入力再生
-			local reg_pcnt, on1f, on5f, hold = store.reg_pcnt, store.on1f, store.on5f, store.hold
-			local _4, _6 = db.cmd_bytes._4, db.cmd_bytes._6
-			-- 入力時と向きが変わっている場合は左右反転させて反映する
-			if p.cmd_side ~= store.cmd_side then
-				if ut.tstb(reg_pcnt, _4) then
-					reg_pcnt = ut.hex_set(ut.hex_clear(reg_pcnt, _4), _6)
-					on1f = ut.hex_set(ut.hex_clear(on1f, _4), _6)
-					on5f = ut.hex_set(ut.hex_clear(on5f, _4), _6)
-					hold = ut.hex_set(ut.hex_clear(hold, _4), _6)
-				elseif ut.tstb(reg_pcnt, _6) then
-					reg_pcnt = ut.hex_set(ut.hex_clear(reg_pcnt, _6), _4)
-					on1f = ut.hex_set(ut.hex_clear(on1f, _6), _4)
-					on5f = ut.hex_set(ut.hex_clear(on5f, _6), _4)
-					hold = ut.hex_set(ut.hex_clear(hold, _6), _4)
-				end
-			end
-			p.hook = { cmd = reg_pcnt, on1f = on1f, on5f = on5f, hold = hold }
+			p.hook = recording.to_hook(p, store)
+			local reg_pcnt = p.hook.cmd
 			if reg_pcnt == 0 then
 				if p.hook_log > 2 then ut.printf("%d %s reset_cmd_hook cmd %x", global.frame_number, p.num, reg_pcnt) end
 			else
@@ -5247,6 +5276,25 @@ rbff2.startplugin  = function()
 		end
 		return ret_and_log()
 	end
+	-- 記録スロットのリバーサルの入力を1フレーム分流す。再生を続けるときに true を返す
+	tra_sub.play_rvs_replay = function(p)
+		local replay = p.rvs_replay
+		if not replay then return false end
+		local store = replay.slot.store[replay.count]
+		-- 最後まで再生したか、再生中に攻撃を受けたら止める
+		if store == nil or (replay.count > 1 and p.on_hit == global.frame_number) then
+			p.rvs_replay = nil
+			return false
+		end
+		p.hook = recording.to_hook(p, store)
+		replay.count = replay.count + 1
+		return true
+	end
+	-- 記録スロットのリバーサルを発動フレームから再生する。記録が空なら再生しない
+	tra_sub.start_rvs_replay = function(p, slot)
+		p.rvs_replay = { slot = slot, count = 1 }
+		return tra_sub.play_rvs_replay(p)
+	end
 	-- 邀撃行動の開始判定
 	tra_sub.can_encounter            = function(p)
 		local executable, log = false, nil
@@ -5528,6 +5576,7 @@ rbff2.startplugin  = function()
 		-- レコード、リプレイ中は行動しない
 		if global.dummy_mode == menu.dummy_modes.record and p == recording.player then
 			--ut.printf("%d %s hookp swap -> %s", global.frame_number, p.num, p.op.num)
+			p.rvs_replay = nil
 			return
 		end
 
@@ -5538,6 +5587,7 @@ rbff2.startplugin  = function()
 				global.rec_main == recording.procs.await_play then
 				-- リプレイ対象でもリプレイ待ちならば継続
 			else
+				p.rvs_replay = nil
 				return
 			end
 		end
@@ -5579,7 +5629,15 @@ rbff2.startplugin  = function()
 		]]
 		-- リバーサル判定 回数の状態管理もあるので実施必須
 		local rvs_hook, rvs_log, reset_rvs = tra_sub.controll_dummy_reversal(p)
-		if rvs_hook then
+		-- 記録スロットのリバーサルを再生中は、再生を続けて他の行動をしない
+		if tra_sub.play_rvs_replay(p) then return end
+		if rvs_hook and rvs_hook.replay_slot then
+			-- 記録スロットのリバーサルは、発動フレームから記録した入力を流す
+			if tra_sub.start_rvs_replay(p, rvs_hook.replay_slot) then
+				p.rvs_hook = rvs_hook
+				return
+			end
+		elseif rvs_hook then
 			p.rvs_hook = rvs_hook
 			if reset_rvs then p.reset_cmd_hook(reset_rvs, rvs_log) end
 			p.input_any(rvs_hook, rvs_log)
@@ -7428,13 +7486,13 @@ rbff2.startplugin  = function()
 			local list, on_ab, col = {}, {}, {}
 			table.insert(p_rvs, {
 				name = string.format("リバーサル技選択(%s)", char_data.name),
-				desc = "ONにしたスロットからランダムで発動されます。",
+				desc = "ONにしたスロットからランダムで発動されます。\n記録スロットはリバーサルのタイミングから記録した入力を再生します。",
 				list = list,
 				pos = { offset = 1, row = 1, col = col, },
 				on_a = on_ab,
 				on_b = on_ab,
 			})
-			for _, bs in ipairs(char_data.rvs) do
+			for _, bs in ipairs(get_rvs_choices(char_data)) do
 				table.insert(list, { ut.convert(bs.name), menu.labels.off_on, common = bs.common == true, row = #list, })
 				table.insert(on_ab, menu.rvs_to_tra)
 				table.insert(col, 1)
