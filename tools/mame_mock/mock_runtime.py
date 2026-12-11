@@ -137,7 +137,7 @@ class MockMame:
 			print = function(...)
 				local parts = table.pack(...)
 				for i = 1, parts.n do parts[i] = tostring(parts[i]) end
-				table.insert(ctl.logs, { "print", table.concat(parts, "\\t") })
+				table.insert(ctl.logs, { "print", ctl.console_text(table.concat(parts, "\\t")) })
 			end
 		end""")(str(home), listdir, mode, chdir, FIXED_TIME, self.ctl)
 

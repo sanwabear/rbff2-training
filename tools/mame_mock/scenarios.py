@@ -37,6 +37,9 @@ HOLD_START_FRAMES = 45  # メニューを開くための START の長押し
 PRESS_FRAMES = 3
 SETTLE_FRAMES = 10  # プラグインは前の入力から12フレームを超えるまで次の入力を受け付けない
 MENU_ROWS = 8
+# サブメニューの行を移動する回数。最も行の多いサブメニュー（トレーニング設定）の行数以上にする。
+# 行が少ないサブメニューではカーソルが先頭に戻り、同じ行の値をもう一度変える
+SUBMENU_ROWS = 32
 
 
 class Driver:
@@ -91,6 +94,22 @@ def menu(d: Driver) -> None:
         d.press("down")
 
 
+def menu_rows(d: Driver) -> None:
+    """メインメニューの各行のサブメニューに入り、全行の値を1つずつ変えてから戻る。
+
+    サブメニューの全行の描画と、値を変えた設定の反映（B で戻るときの処理）を通す。
+    """
+    match(d)
+    d.hold_start()
+    for _ in range(MENU_ROWS):
+        d.press("a")
+        for _ in range(SUBMENU_ROWS):
+            d.press("right")
+            d.press("down")
+        d.press("b")
+        d.press("down")
+
+
 @dataclass(frozen=True)
 class Scenario:
     name: str
@@ -98,7 +117,7 @@ class Scenario:
     prepare: Callable[[Driver], None] | None = None  # プラグインの起動前に呼ぶ
 
 
-SCENARIOS = (Scenario("boot", boot), Scenario("match", match), Scenario("menu", menu))
+SCENARIOS = (Scenario("boot", boot), Scenario("match", match), Scenario("menu", menu), Scenario("menu_rows", menu_rows))
 
 REC_DIR_ENV = "RBFF2_REC_DIR"
 DEFAULT_REC_DIR = Path(__file__).resolve().parents[2] / "game" / "rec"

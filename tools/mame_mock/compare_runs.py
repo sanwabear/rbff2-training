@@ -26,13 +26,19 @@ def _values(lua_seq) -> list:
     return [lua_seq[i] for i in range(1, n + 1)]
 
 
+def _strip_home(value, home: str):
+    """実行ごとに変わる一時ディレクトリのパスを、比較のため固定の印に置き換える。"""
+    return value.replace(home, HOME_MARK) if isinstance(value, str) else value
+
+
 def run_scenario(lua_dir: Path, scenario, rom: bytes, pairs_order: str | None) -> dict:
     with MockMame(lua_dir=lua_dir, rom=rom, pairs_order=pairs_order) as mock:
         driver = play(mock, scenario)
         ctl = mock.ctl
         rom_patch, ram = ctl.memory_state()
         return {
-            "draw": {frame: [tuple(_values(cmd)) for cmd in cmds.values()] for frame, cmds in ctl.frames.items()},
+            "draw": {frame: [tuple(_strip_home(v, mock.home) for v in _values(cmd)) for cmd in cmds.values()]
+                     for frame, cmds in ctl.frames.items()},
             "log": [tuple(str(v).replace(mock.home, HOME_MARK) for v in _values(entry)) for entry in ctl.logs.values()],
             "errors": [entry["message"].replace(mock.home, HOME_MARK) for entry in ctl.errors.values()],
             "violations": list(ctl.violations.values()),

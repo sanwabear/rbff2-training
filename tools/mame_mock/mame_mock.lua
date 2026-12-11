@@ -36,6 +36,13 @@ local prop = function(get, set) return setmetatable({ get = get, set = set }, PR
 M.new = function(opts)
 	local api, rom, usage = opts.api, opts.rom, {}
 	local ctl = { frames = {}, logs = {}, errors = {}, violations = {}, suspicious = {}, menus = {}, requests = {}, unmapped = {}, mkdirs = {} }
+	-- MAME はコンソールへの出力をバイト列のまま出す。プラグインは一部の出力を Shift_JIS に変換するため、
+	-- UTF-8 として読めない文字列は 0x80 以上の各バイトを \xNN で表して記録する
+	local console_text = function(s)
+		if type(s) ~= "string" or utf8.len(s) then return s end
+		return (s:gsub("[\x80-\xFF]", function(c) return string.format("\\x%02X", c:byte()) end))
+	end
+	ctl.console_text = console_text
 
 	-- MAME はコールバックのエラーを表示して処理を続ける。strict が偽ならモックも同じく記録して続ける。
 	-- ログにはファイル名と行番号を除いたメッセージを残し、版の間で比べられるようにする。
@@ -348,7 +355,7 @@ M.new = function(opts)
 		ioport = object("ioport", { ports = prop(function() return collection(port_tags, ports) end) }),
 		soft_reset = function() table.insert(ctl.requests, { "soft_reset" }) end,
 		hard_reset = function() table.insert(ctl.requests, { "hard_reset" }) end,
-		logerror = function(s) table.insert(ctl.logs, { "logerror", s }) end,
+		logerror = function(s) table.insert(ctl.logs, { "logerror", console_text(s) }) end,
 	})
 
 	local options = object("emu_options", {
@@ -366,7 +373,7 @@ M.new = function(opts)
 			return object("notifier_subscription", {})
 		end
 	end
-	local print_to = function(kind) return function(s) table.insert(ctl.logs, { kind, s }) end end
+	local print_to = function(kind) return function(s) table.insert(ctl.logs, { kind, console_text(s) }) end end
 	local emu = object("emu", {
 		romname = function() return opts.romname end,
 		subst_env = function(s) return s end,
