@@ -1,0 +1,1165 @@
+{
+ "version": "0260",
+ "types": {
+  "addr_space": {
+   "bases": [],
+   "members": [
+    "add_change_notifier",
+    "address_mask",
+    "data_width",
+    "endianness",
+    "index",
+    "install_read_tap",
+    "install_write_tap",
+    "map",
+    "name",
+    "read_direct_i16",
+    "read_direct_i32",
+    "read_direct_i64",
+    "read_direct_i8",
+    "read_direct_u16",
+    "read_direct_u32",
+    "read_direct_u64",
+    "read_direct_u8",
+    "read_i16",
+    "read_i32",
+    "read_i64",
+    "read_i8",
+    "read_range",
+    "read_u16",
+    "read_u32",
+    "read_u64",
+    "read_u8",
+    "readv_i16",
+    "readv_i32",
+    "readv_i64",
+    "readv_i8",
+    "readv_u16",
+    "readv_u32",
+    "readv_u64",
+    "readv_u8",
+    "shift",
+    "write_direct_i16",
+    "write_direct_i32",
+    "write_direct_i64",
+    "write_direct_i8",
+    "write_direct_u16",
+    "write_direct_u32",
+    "write_direct_u64",
+    "write_direct_u8",
+    "write_i16",
+    "write_i32",
+    "write_i64",
+    "write_i8",
+    "write_u16",
+    "write_u32",
+    "write_u64",
+    "write_u8",
+    "writev_i16",
+    "writev_i32",
+    "writev_i64",
+    "writev_i8",
+    "writev_u16",
+    "writev_u32",
+    "writev_u64",
+    "writev_u8"
+   ]
+  },
+  "addrmap": {
+   "bases": [],
+   "members": [
+    "device",
+    "entries",
+    "global_mask",
+    "spacenum",
+    "unmap_value"
+   ]
+  },
+  "attotime": {
+   "bases": [],
+   "members": [
+    "as_double",
+    "as_hz",
+    "as_khz",
+    "as_mhz",
+    "as_ticks",
+    "attoseconds",
+    "from_double",
+    "from_msec",
+    "from_nsec",
+    "from_seconds",
+    "from_ticks",
+    "from_usec",
+    "is_never",
+    "is_zero",
+    "msec",
+    "nsec",
+    "seconds",
+    "usec"
+   ]
+  },
+  "bitmap": {
+   "bases": [],
+   "members": [
+    "bpp",
+    "cliprect",
+    "fill",
+    "height",
+    "plot_box",
+    "rowbytes",
+    "rowpixels",
+    "valid",
+    "width"
+   ]
+  },
+  "breakpoint": {
+   "bases": [],
+   "members": [
+    "action",
+    "address",
+    "condition",
+    "enabled",
+    "index"
+   ]
+  },
+  "cassette": {
+   "bases": [
+    "device",
+    "image"
+   ],
+   "members": [
+    "forward",
+    "is_playing",
+    "is_recording",
+    "is_stopped",
+    "length",
+    "motor_state",
+    "play",
+    "position",
+    "record",
+    "reverse",
+    "seek",
+    "speaker_state",
+    "stop"
+   ]
+  },
+  "core_options": {
+   "bases": [],
+   "members": [
+    "command",
+    "entries",
+    "help"
+   ]
+  },
+  "core_options_entry": {
+   "bases": [],
+   "members": [
+    "default_value",
+    "description",
+    "has_range",
+    "maximum",
+    "minimum",
+    "value"
+   ]
+  },
+  "debugger": {
+   "bases": [],
+   "members": [
+    "command",
+    "consolelog",
+    "errorlog",
+    "execution_state",
+    "visible_cpu"
+   ]
+  },
+  "device": {
+   "bases": [],
+   "members": [
+    "basetag",
+    "configured",
+    "debug",
+    "ioport",
+    "items",
+    "membank",
+    "memregion",
+    "memshare",
+    "name",
+    "owner",
+    "parameter",
+    "roms",
+    "shortname",
+    "siblingdevice",
+    "siblingtag",
+    "spaces",
+    "started",
+    "state",
+    "subdevice",
+    "subtag",
+    "tag"
+   ]
+  },
+  "device_debug": {
+   "bases": [],
+   "members": [
+    "bpclear",
+    "bpdisable",
+    "bpenable",
+    "bplist",
+    "bpset",
+    "go",
+    "step",
+    "wpclear",
+    "wpdisable",
+    "wpenable",
+    "wplist",
+    "wpset"
+   ]
+  },
+  "dipalette": {
+   "bases": [],
+   "members": [
+    "black_pen",
+    "device",
+    "entries",
+    "highlights_enabled",
+    "indirect_color",
+    "indirect_entries",
+    "palette",
+    "pen",
+    "pen_color",
+    "pen_contrast",
+    "pen_indirect",
+    "set_highlight_factor",
+    "set_indirect_color",
+    "set_pen_blue_level",
+    "set_pen_color",
+    "set_pen_contrast",
+    "set_pen_green_level",
+    "set_pen_indirect",
+    "set_pen_red_level",
+    "set_shadow_factor",
+    "set_shadow_mode",
+    "shadows_enabled",
+    "white_pen"
+   ]
+  },
+  "dislot_option": {
+   "bases": [],
+   "members": [
+    "clock",
+    "default_bios",
+    "device_fullname",
+    "device_shortname",
+    "name",
+    "selectable"
+   ]
+  },
+  "emu": {
+   "bases": [],
+   "members": [
+    "add_machine_frame_notifier",
+    "add_machine_pause_notifier",
+    "add_machine_post_load_notifier",
+    "add_machine_pre_save_notifier",
+    "add_machine_reset_notifier",
+    "add_machine_resume_notifier",
+    "add_machine_stop_notifier",
+    "app_name",
+    "app_version",
+    "cassette_enumerator",
+    "device_enumerator",
+    "driver_find",
+    "gamename",
+    "image_enumerator",
+    "keypost",
+    "lang_translate",
+    "osd_ticks",
+    "osd_ticks_per_second",
+    "palette_enumerator",
+    "pause",
+    "pid",
+    "print_debug",
+    "print_error",
+    "print_info",
+    "print_verbose",
+    "print_warning",
+    "register_before_load_settings",
+    "register_callback",
+    "register_frame",
+    "register_frame_done",
+    "register_mandatory_file_manager_override",
+    "register_menu",
+    "register_pause",
+    "register_periodic",
+    "register_prestart",
+    "register_resume",
+    "register_sound_update",
+    "register_start",
+    "register_stop",
+    "romname",
+    "screen_enumerator",
+    "show_menu",
+    "slot_enumerator",
+    "softname",
+    "start",
+    "step",
+    "subst_env",
+    "time",
+    "unpause",
+    "wait",
+    "wait_next_frame",
+    "wait_next_update"
+   ]
+  },
+  "emu_options": {
+   "bases": [
+    "core_options"
+   ],
+   "members": [
+    "slot_option"
+   ]
+  },
+  "expression_error": {
+   "bases": [],
+   "members": [
+    "code",
+    "offset"
+   ]
+  },
+  "file": {
+   "bases": [],
+   "members": [
+    "close",
+    "filename",
+    "fullpath",
+    "open",
+    "open_next",
+    "puts",
+    "read",
+    "seek",
+    "size",
+    "write"
+   ]
+  },
+  "game_driver": {
+   "bases": [],
+   "members": [
+    "clickable_artwork",
+    "compatible_with",
+    "description",
+    "is_bios_root",
+    "is_incomplete",
+    "manufacturer",
+    "mechanical",
+    "name",
+    "no_cocktail",
+    "no_sound_hw",
+    "not_working",
+    "orientation",
+    "parent",
+    "requires_artwork",
+    "source_file",
+    "supports_save",
+    "unofficial",
+    "year"
+   ]
+  },
+  "handlerdata": {
+   "bases": [],
+   "members": [
+    "bits",
+    "handlertype",
+    "name",
+    "tag"
+   ]
+  },
+  "image": {
+   "bases": [],
+   "members": [
+    "brief_instance_name",
+    "crc",
+    "create",
+    "device",
+    "display",
+    "exists",
+    "filename",
+    "formatlist",
+    "image_type_name",
+    "instance_name",
+    "is_creatable",
+    "is_readable",
+    "is_reset_on_load",
+    "is_writeable",
+    "load",
+    "load_software",
+    "loaded_through_softlist",
+    "must_be_loaded",
+    "readonly",
+    "software_list_name",
+    "software_longname",
+    "software_parent",
+    "software_publisher",
+    "software_year",
+    "unload"
+   ]
+  },
+  "image_format": {
+   "bases": [],
+   "members": [
+    "description",
+    "extensions",
+    "name",
+    "option_spec"
+   ]
+  },
+  "input": {
+   "bases": [],
+   "members": [
+    "axis_code_poller",
+    "axis_sequence_poller",
+    "code_from_token",
+    "code_name",
+    "code_pressed",
+    "code_pressed_once",
+    "code_to_token",
+    "code_value",
+    "device_classes",
+    "keyboard_code_poller",
+    "seq_clean",
+    "seq_from_tokens",
+    "seq_name",
+    "seq_pressed",
+    "seq_to_tokens",
+    "switch_code_poller",
+    "switch_sequence_poller"
+   ]
+  },
+  "input_class": {
+   "bases": [],
+   "members": [
+    "devices",
+    "enabled",
+    "multi",
+    "name"
+   ]
+  },
+  "input_code_poller": {
+   "bases": [],
+   "members": [
+    "poll",
+    "reset"
+   ]
+  },
+  "input_device": {
+   "bases": [],
+   "members": [
+    "devindex",
+    "id",
+    "items",
+    "name"
+   ]
+  },
+  "input_device_item": {
+   "bases": [],
+   "members": [
+    "code",
+    "current",
+    "name",
+    "token"
+   ]
+  },
+  "input_seq": {
+   "bases": [],
+   "members": [
+    "empty",
+    "is_default",
+    "is_valid",
+    "length",
+    "reset",
+    "set_default"
+   ]
+  },
+  "input_seq_poller": {
+   "bases": [],
+   "members": [
+    "modified",
+    "poll",
+    "sequence",
+    "start",
+    "valid"
+   ]
+  },
+  "input_type_entry": {
+   "bases": [],
+   "members": [
+    "group",
+    "is_analog",
+    "name",
+    "player",
+    "token",
+    "type"
+   ]
+  },
+  "ioport": {
+   "bases": [],
+   "members": [
+    "count_players",
+    "input_type_to_token",
+    "ports",
+    "set_type_seq",
+    "token_to_input_type",
+    "type_group",
+    "type_name",
+    "type_pressed",
+    "type_seq",
+    "types"
+   ]
+  },
+  "ioport_field": {
+   "bases": [],
+   "members": [
+    "analog_invert",
+    "analog_reset",
+    "analog_reverse",
+    "analog_wraps",
+    "clear_value",
+    "cocktail",
+    "crosshair_offset",
+    "crosshair_scale",
+    "default_input_seq",
+    "default_name",
+    "defvalue",
+    "device",
+    "enabled",
+    "impulse",
+    "input_seq",
+    "is_analog",
+    "is_digital_joystick",
+    "keyboard_codes",
+    "live",
+    "mask",
+    "maxvalue",
+    "minvalue",
+    "name",
+    "optional",
+    "player",
+    "port",
+    "rotated",
+    "sensitivity",
+    "set_default_input_seq",
+    "set_input_seq",
+    "set_value",
+    "settings",
+    "toggle",
+    "type",
+    "type_class",
+    "user_value",
+    "way"
+   ]
+  },
+  "ioport_field_live": {
+   "bases": [],
+   "members": [
+    "name"
+   ]
+  },
+  "ioport_port": {
+   "bases": [],
+   "members": [
+    "active",
+    "device",
+    "field",
+    "fields",
+    "live",
+    "read",
+    "tag",
+    "write"
+   ]
+  },
+  "item": {
+   "bases": [],
+   "members": [
+    "count",
+    "read",
+    "read_block",
+    "size",
+    "write"
+   ]
+  },
+  "layout_file": {
+   "bases": [],
+   "members": [
+    "device",
+    "set_resolve_tags_callback",
+    "views"
+   ]
+  },
+  "layout_item": {
+   "bases": [],
+   "members": [
+    "animation_state",
+    "blend_mode",
+    "bounds",
+    "bounds_animated",
+    "color",
+    "color_animated",
+    "element_state",
+    "id",
+    "orientation",
+    "scroll_pos_x",
+    "scroll_pos_y",
+    "scroll_size_x",
+    "scroll_size_y",
+    "scroll_wrap_x",
+    "scroll_wrap_y",
+    "set_animation_state_callback",
+    "set_bounds_callback",
+    "set_color_callback",
+    "set_element_state_callback",
+    "set_scroll_pos_x_callback",
+    "set_scroll_pos_y_callback",
+    "set_scroll_size_x_callback",
+    "set_scroll_size_y_callback",
+    "set_state"
+   ]
+  },
+  "layout_view": {
+   "bases": [],
+   "members": [
+    "bounds",
+    "effective_aspect",
+    "has_art",
+    "has_screen",
+    "items",
+    "name",
+    "set_preload_callback",
+    "set_prepare_items_callback",
+    "set_recomputed_callback",
+    "unqualified_name",
+    "visible_screen_count"
+   ]
+  },
+  "machine": {
+   "bases": [],
+   "members": [
+    "buffer_load",
+    "buffer_save",
+    "cassettes",
+    "debugger",
+    "devices",
+    "exit",
+    "exit_pending",
+    "hard_reset",
+    "hard_reset_pending",
+    "images",
+    "input",
+    "ioport",
+    "load",
+    "logerror",
+    "memory",
+    "natkeyboard",
+    "options",
+    "output",
+    "palettes",
+    "parameters",
+    "paused",
+    "popmessage",
+    "render",
+    "samplerate",
+    "save",
+    "screens",
+    "slots",
+    "soft_reset",
+    "sound",
+    "system",
+    "time",
+    "uiinput",
+    "video"
+   ]
+  },
+  "manager": {
+   "bases": [],
+   "members": [
+    "machine",
+    "options",
+    "plugins",
+    "ui"
+   ]
+  },
+  "mapentry": {
+   "bases": [],
+   "members": [
+    "address_end",
+    "address_mask",
+    "address_mirror",
+    "address_start",
+    "cswidth",
+    "mask",
+    "read",
+    "region",
+    "region_offset",
+    "share",
+    "write"
+   ]
+  },
+  "membank": {
+   "bases": [],
+   "members": [
+    "entry",
+    "tag"
+   ]
+  },
+  "memory": {
+   "bases": [],
+   "members": [
+    "banks",
+    "regions",
+    "shares"
+   ]
+  },
+  "mempassthrough": {
+   "bases": [],
+   "members": [
+    "addrend",
+    "addrstart",
+    "name",
+    "reinstall",
+    "remove"
+   ]
+  },
+  "natkeyboard": {
+   "bases": [],
+   "members": [
+    "can_post",
+    "dump",
+    "empty",
+    "full",
+    "in_use",
+    "is_posting",
+    "keyboards",
+    "paste",
+    "post",
+    "post_coded"
+   ]
+  },
+  "natkeyboard_device": {
+   "bases": [],
+   "members": [
+    "basetag",
+    "device",
+    "enabled",
+    "is_keypad",
+    "name",
+    "shortname",
+    "tag"
+   ]
+  },
+  "notifier_subscription": {
+   "bases": [],
+   "members": [
+    "is_active",
+    "unsubscribe"
+   ]
+  },
+  "output": {
+   "bases": [],
+   "members": [
+    "get_indexed_value",
+    "get_value",
+    "id_to_name",
+    "name_to_id",
+    "set_indexed_value",
+    "set_value"
+   ]
+  },
+  "palette": {
+   "bases": [],
+   "members": [
+    "black_entry",
+    "brightness",
+    "colors",
+    "contrast",
+    "entry_adjusted_color",
+    "entry_color",
+    "entry_contrast",
+    "entry_set_blue_level",
+    "entry_set_color",
+    "entry_set_contrast",
+    "entry_set_green_level",
+    "entry_set_red_level",
+    "gamma",
+    "group_set_brightness",
+    "group_set_contrast",
+    "groups",
+    "max_index",
+    "white_entry"
+   ]
+  },
+  "parameters": {
+   "bases": [],
+   "members": [
+    "add",
+    "lookup"
+   ]
+  },
+  "parsed_expression": {
+   "bases": [],
+   "members": [
+    "execute",
+    "is_empty",
+    "original_string",
+    "parse",
+    "set_default_base",
+    "symbols"
+   ]
+  },
+  "plugin": {
+   "bases": [],
+   "members": [
+    "description",
+    "directory",
+    "name",
+    "start",
+    "type"
+   ]
+  },
+  "region": {
+   "bases": [],
+   "members": [
+    "bitwidth",
+    "bytewidth",
+    "endianness",
+    "length",
+    "read_i16",
+    "read_i32",
+    "read_i64",
+    "read_i8",
+    "read_u16",
+    "read_u32",
+    "read_u64",
+    "read_u8",
+    "size",
+    "tag",
+    "write_i16",
+    "write_i32",
+    "write_i64",
+    "write_i8",
+    "write_u16",
+    "write_u32",
+    "write_u64",
+    "write_u8"
+   ]
+  },
+  "render": {
+   "bases": [],
+   "members": [
+    "max_update_rate",
+    "targets",
+    "texture_alloc",
+    "ui_container",
+    "ui_target"
+   ]
+  },
+  "render_bounds": {
+   "bases": [],
+   "members": [
+    "aspect",
+    "height",
+    "includes",
+    "set_wh",
+    "set_xy",
+    "width",
+    "x0",
+    "x1",
+    "y0",
+    "y1"
+   ]
+  },
+  "render_color": {
+   "bases": [],
+   "members": [
+    "a",
+    "b",
+    "g",
+    "r",
+    "set"
+   ]
+  },
+  "render_container": {
+   "bases": [],
+   "members": [
+    "draw_box",
+    "draw_line",
+    "draw_quad",
+    "draw_text",
+    "is_empty",
+    "orientation",
+    "user_settings",
+    "xoffset",
+    "xscale",
+    "yoffset",
+    "yscale"
+   ]
+  },
+  "render_container_settings": {
+   "bases": [],
+   "members": [
+    "brightness",
+    "contrast",
+    "gamma",
+    "orientation",
+    "xoffset",
+    "xscale",
+    "yoffset",
+    "yscale"
+   ]
+  },
+  "render_texture": {
+   "bases": [],
+   "members": [
+    "free",
+    "valid"
+   ]
+  },
+  "rom_entry": {
+   "bases": [],
+   "members": [
+    "flags",
+    "hashdata",
+    "length",
+    "name",
+    "offset"
+   ]
+  },
+  "screen_dev": {
+   "bases": [
+    "device"
+   ],
+   "members": [
+    "container",
+    "draw_box",
+    "draw_line",
+    "draw_text",
+    "frame_number",
+    "frame_period",
+    "height",
+    "orientation",
+    "palette",
+    "pixel",
+    "pixel_period",
+    "pixels",
+    "refresh",
+    "refresh_attoseconds",
+    "scan_period",
+    "screen_type",
+    "snapshot",
+    "time_until_pos",
+    "time_until_vblank_end",
+    "time_until_vblank_start",
+    "width",
+    "xoffset",
+    "xscale",
+    "yoffset",
+    "yscale"
+   ]
+  },
+  "share": {
+   "bases": [],
+   "members": [
+    "bitwidth",
+    "bytewidth",
+    "endianness",
+    "length",
+    "read_i16",
+    "read_i32",
+    "read_i64",
+    "read_i8",
+    "read_u16",
+    "read_u32",
+    "read_u64",
+    "read_u8",
+    "size",
+    "tag",
+    "write_i16",
+    "write_i32",
+    "write_i64",
+    "write_i8",
+    "write_u16",
+    "write_u32",
+    "write_u64",
+    "write_u8"
+   ]
+  },
+  "slot": {
+   "bases": [],
+   "members": [
+    "default_option",
+    "device",
+    "fixed",
+    "has_selectable_options",
+    "options"
+   ]
+  },
+  "slot_option": {
+   "bases": [],
+   "members": [
+    "bios",
+    "default_card_software",
+    "specified_value",
+    "specify",
+    "value"
+   ]
+  },
+  "sound": {
+   "bases": [],
+   "members": [
+    "attenuation",
+    "debugger_mute",
+    "get_samples",
+    "muted",
+    "recording",
+    "start_recording",
+    "stop_recording",
+    "system_mute",
+    "ui_mute"
+   ]
+  },
+  "state_entry": {
+   "bases": [],
+   "members": [
+    "datamask",
+    "datasize",
+    "is_float",
+    "max_length",
+    "symbol",
+    "value",
+    "visible",
+    "writeable"
+   ]
+  },
+  "symbol_entry": {
+   "bases": [],
+   "members": [
+    "format",
+    "is_function",
+    "is_lval",
+    "name",
+    "value"
+   ]
+  },
+  "symbol_table": {
+   "bases": [],
+   "members": [
+    "add",
+    "entries",
+    "find",
+    "find_deep",
+    "memory_value",
+    "parent",
+    "read_memory",
+    "set_memory_modified_func",
+    "set_memory_value",
+    "set_value",
+    "value",
+    "write_memory"
+   ]
+  },
+  "target": {
+   "bases": [],
+   "members": [
+    "current_view",
+    "height",
+    "hidden",
+    "index",
+    "is_ui_target",
+    "max_update_rate",
+    "orientation",
+    "pixel_aspect",
+    "screen_overlay",
+    "view_index",
+    "view_names",
+    "visibility_mask",
+    "width",
+    "zoom_to_screen"
+   ]
+  },
+  "text_buffer": {
+   "bases": [],
+   "members": [
+    "__index",
+    "__metatable",
+    "__newindex"
+   ]
+  },
+  "thread": {
+   "bases": [],
+   "members": [
+    "busy",
+    "continue",
+    "result",
+    "start",
+    "yield"
+   ]
+  },
+  "ui": {
+   "bases": [],
+   "members": [
+    "get_char_width",
+    "get_general_input_setting",
+    "get_string_width",
+    "image_display_enabled",
+    "line_height",
+    "menu_active",
+    "options",
+    "set_aggressive_input_focus",
+    "show_fps",
+    "show_profiler",
+    "single_step",
+    "ui_active"
+   ]
+  },
+  "uiinput": {
+   "bases": [],
+   "members": [
+    "find_mouse",
+    "pressed",
+    "pressed_repeat",
+    "presses_enabled",
+    "reset"
+   ]
+  },
+  "video": {
+   "bases": [],
+   "members": [
+    "begin_recording",
+    "effective_frameskip",
+    "end_recording",
+    "frame_update",
+    "frameskip",
+    "is_recording",
+    "skip_this_frame",
+    "snap_native",
+    "snapshot",
+    "snapshot_pixels",
+    "snapshot_size",
+    "snapshot_target",
+    "speed_factor",
+    "speed_percent",
+    "throttle_rate",
+    "throttled"
+   ]
+  },
+  "watchpoint": {
+   "bases": [],
+   "members": [
+    "action",
+    "address",
+    "condition",
+    "enabled",
+    "index",
+    "length",
+    "type"
+   ]
+  }
+ }
+}
