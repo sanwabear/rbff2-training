@@ -393,16 +393,13 @@ rbff2.startplugin  = function()
 	})
 	local in_match             = false -- 対戦画面のときtrue
 	local in_player_select     = false -- プレイヤー選択画面のときtrue
-	local p_space              = 0  -- 1Pと2Pの間隔
-	local prev_space           = 0  -- 1Pと2Pの間隔(前フレーム)
-	local p_elev               = 0  -- 1Pと2Pの標高差（elevation）
-	local prev_elev            = 0  -- 1Pと2Pの標高差(前フレーム)
-	local prev_depth           = 0  -- 1Pと2Pの奥行差(前フレーム)
-	local p_depth              = 0  -- 1Pと2Pの奥行差(前フレーム)
-	local abs_depth            = 0  -- 1Pと2Pの奥行差(前フレーム)
-	local old_depth            = 0  -- 1Pと2Pの奥行差(前フレーム)
-	local abs_elev, old_elev   = 0, 0
-	local abs_space, old_space = 0, 0
+	-- 1Pと2Pの距離。space は間隔、elev は標高差（elevation）、depth は奥行差
+	-- prev_ は前フレームの値、abs_ は今フレームの絶対値、old_ は前フレームの絶対値
+	local gap                  = {
+		space = 0, prev_space = 0, abs_space = 0, old_space = 0,
+		elev  = 0, prev_elev  = 0, abs_elev  = 0, old_elev  = 0,
+		depth = 0, prev_depth = 0, abs_depth = 0, old_depth = 0,
+	}
 
 	local get_median_width     = function()
 		local str = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -596,7 +593,12 @@ rbff2.startplugin  = function()
 
 	local hook_cmd_types       = db.hook_cmd_types
 
-	local get_selected_menu    = function(p, list, cur_menu, top_label_count, log_label)
+	-- メニューでONにした技の一覧と、その中からの抽選
+	local choice               = {
+		rvs_slot_hooks = {}, -- リバーサルで再生する記録スロット。recording.slot の作成後に設定する
+		rvs_by_char    = {}, -- キャラごとのリバーサルの候補
+	}
+	choice.selected = function(p, list, cur_menu, top_label_count)
 		-- top_label_countはメニュー上部のラベル行数
 		local sub_menu, ons = cur_menu[p.num][p.char], {}
 		if sub_menu == nil or list == nil then return ons end
@@ -608,34 +610,35 @@ rbff2.startplugin  = function()
 		end
 		return ons
 	end
-	local get_onlist_enc       = function(p) return get_selected_menu(p, p.char_data and p.char_data.enc or nil, menu.enc_menus, 0, "enc") end
-	-- リバーサルで再生する記録スロット。recording.slot の作成後に設定する
-	local rvs_slot_hooks       = {}
-	-- キャラごとのリバーサルの候補（技の後に記録スロットを並べる）。メニューと抽選で同じ並びを使う
-	local rvs_choices          = {}
-	local get_rvs_choices      = function(char_data)
+	-- リバーサルの候補は技の後に記録スロットを並べる。メニューと抽選で同じ並びを使う
+	choice.rvs_list = function(char_data)
 		if not char_data or not char_data.rvs then return nil end
-		if not rvs_choices[char_data] then
-			local choices = {}
-			for _, hook in ipairs(char_data.rvs) do table.insert(choices, hook) end
-			for _, hook in ipairs(rvs_slot_hooks) do table.insert(choices, hook) end
-			rvs_choices[char_data] = choices
+		if not choice.rvs_by_char[char_data] then
+			local list = {}
+			for _, hook in ipairs(char_data.rvs) do table.insert(list, hook) end
+			for _, hook in ipairs(choice.rvs_slot_hooks) do table.insert(list, hook) end
+			choice.rvs_by_char[char_data] = list
 		end
-		return rvs_choices[char_data]
+		return choice.rvs_by_char[char_data]
 	end
-	local get_onlist_rvs       = function(p) return get_selected_menu(p, get_rvs_choices(p.char_data), menu.rvs_menus, 0, "rvs") end
-	local get_onlist_bs        = function(p) return get_selected_menu(p, p.char_data and p.char_data.bs  or nil, menu.bs_menus , 0, "bs" ) end
-	local get_onlist_fol       = function(p) return get_selected_menu(p, p.char_data and p.char_data.fol or nil, menu.fol_menus, 0, "fol") end
-	local get_next_xs          = function(ons) return (#ons > 0) and ons[math.random(#ons)] or nil end
-	local get_next_enc         = function(p) return get_next_xs(p.onlist.enc) end
-	local get_next_rvs         = function(p) return get_next_xs(p.onlist.rvs) end
-	local get_next_bs          = function(p) return get_next_xs(p.onlist.bs ) end
-	local get_next_fol         = function(p) return get_next_xs(p.onlist.fol) end
-	local get_next_combo       = function(p)
-		local rows = get_selected_menu(p, p.char_data and p.char_data.combo or nil, menu.combo_menus, 0, "combo")
+	choice.onlist = function(p)
+		local char_data = p.char_data
+		return {
+			enc = choice.selected(p, char_data and char_data.enc or nil, menu.enc_menus, 0),
+			rvs = choice.selected(p, choice.rvs_list(char_data), menu.rvs_menus, 0),
+			bs  = choice.selected(p, char_data and char_data.bs  or nil, menu.bs_menus , 0),
+			fol = choice.selected(p, char_data and char_data.fol or nil, menu.fol_menus, 0),
+		}
+	end
+	-- kind は enc、rvs、bs、fol のいずれか
+	choice.next = function(p, kind)
+		local ons = p.onlist[kind]
+		return (#ons > 0) and ons[math.random(#ons)] or nil
+	end
+	choice.next_combo = function(p)
+		local rows = choice.selected(p, p.char_data and p.char_data.combo or nil, menu.combo_menus, 0)
 		local ret = {}
 		for _, row in ipairs(rows) do table.insert(ret, row.combo) end
-		--print_table(ret)
 		return ret
 	end
 
@@ -1218,7 +1221,7 @@ rbff2.startplugin  = function()
 	}
 	for i = 1, 8 do table.insert(recording.slot, { side = 1, store = {}, name = string.format("スロット%s", i), num = i }) end
 	for _, slot in ipairs(recording.slot) do
-		table.insert(rvs_slot_hooks, {
+		table.insert(choice.rvs_slot_hooks, {
 			name = string.format("記録%s", slot.name),
 			hook_type = hook_cmd_types.reversal,
 			common = true, -- 全キャラ共通の選択肢
@@ -1434,8 +1437,8 @@ rbff2.startplugin  = function()
 				v_sym = p.falling and "v" or (p.rising and "^" or "="),
 				w_sym = p.expanding and (p.cmd_side == 1 and "<" or ">") or
 					(p.closing and (p.cmd_side == 1 and ">" or "<") or "="),
-				space = abs_space,
-				elev = abs_elev,
+				space = gap.abs_space,
+				elev = gap.abs_elev,
 			}
 
 			-- バッファ長調整（高速版）
@@ -1745,12 +1748,7 @@ rbff2.startplugin  = function()
 			p.fol_hook = nil -- 自動必殺技セット
 			p.rvs_hook = nil -- キャラとリバサセット
 			p.rvs_replay = nil -- 記録スロットのリバーサルの再生
-			p.onlist    = {
-				enc = get_onlist_enc(p),
-				rvs = get_onlist_rvs(p),
-				bs  = get_onlist_bs(p),
-				fol = get_onlist_fol(p),
-			}
+			p.onlist    = choice.onlist(p)
 		end
 		p.update_tmp_combo         = function(data, first_zero)
 			-- first_zero コンボ加算がない状態でダメージ状態が継続している場合にtrueとする
@@ -1867,7 +1865,7 @@ rbff2.startplugin  = function()
 					p.last_combo = changed and 1 or p.last_combo + 1
 				end
 
-				local bs_hook = get_next_bs(p) -- キャラごとのBS候補を抽選取得
+				local bs_hook = choice.next(p, "bs") -- キャラごとのBS候補を抽選取得
 				-- BS
 				if not p.gd_bs_enabled and p.bs and bs_hook and data2 then
 					p.bs_count = (p.bs_count < 1) and 1 or p.bs_count + 1
@@ -3631,10 +3629,10 @@ rbff2.startplugin  = function()
 			p.d6 = mem.r08(p.addr.base + 0xD6) -- 起き上がり攻撃用フラグ
 
 			-- リバーサルとBS動作の再抽選
-			--p.enc_hook   = get_next_enc(p)
-			--get_next_rvs(p)
-			--get_next_bs(p)
-			--p.fol_hook   = get_next_fol(p)
+			--p.enc_hook   = choice.next(p, "enc")
+			--choice.next(p, "rvs")
+			--choice.next(p, "bs")
+			--p.fol_hook   = choice.next(p, "fol")
 
 			-- キャンセル可否家庭用 02AD90 からの処理と各種呼び出し元からの断片
 			p.hit_cancelable = false
@@ -4130,24 +4128,24 @@ rbff2.startplugin  = function()
 		frame_meter.adjust_buffer() --1Pと2Pともにフレーム数が多すぎる場合は加算をやめる
 
 		-- キャラ間の距離
-		prev_space, p_space  = p_space or prev_space, players[1].pos - players[2].pos
-		prev_elev, p_elev    = p_elev or prev_elev, players[1].pos_y - players[2].pos_y
-		prev_depth, p_depth  = p_depth or prev_depth, players[1].pos_z - players[2].pos_z
-		abs_elev, old_elev   = math.abs(p_elev), math.abs(prev_elev)
-		abs_space, old_space = math.abs(p_space), math.abs(prev_space)
-		abs_depth, old_depth = math.abs(p_depth), math.abs(prev_depth)
+		gap.prev_space, gap.space = gap.space, players[1].pos - players[2].pos
+		gap.prev_elev, gap.elev   = gap.elev, players[1].pos_y - players[2].pos_y
+		gap.prev_depth, gap.depth = gap.depth, players[1].pos_z - players[2].pos_z
+		gap.abs_elev, gap.old_elev   = math.abs(gap.elev), math.abs(gap.prev_elev)
+		gap.abs_space, gap.old_space = math.abs(gap.space), math.abs(gap.prev_space)
+		gap.abs_depth, gap.old_depth = math.abs(gap.depth), math.abs(gap.prev_depth)
 		for _, p in ipairs(players) do
 			if not p.old.in_air and p.in_air then
 				-- 離陸直後は上昇中に強制設定
 				p.falling, p.rising = false, true
 			elseif p.in_air then
-				p.falling = abs_elev <= old_elev
+				p.falling = gap.abs_elev <= gap.old_elev
 				p.rising  = not p.falling
 			else
 				p.falling, p.rising = false, false
 			end
-			p.expanding = abs_space > old_space or (abs_space == old_space and abs_space == 248)
-			p.closing   = abs_space < old_space or (abs_space == old_space and abs_space == 0)
+			p.expanding = gap.abs_space > gap.old_space or (gap.abs_space == gap.old_space and gap.abs_space == 248)
+			p.closing   = gap.abs_space < gap.old_space or (gap.abs_space == gap.old_space and gap.abs_space == 0)
 			-- メインライン→スウェーライン移動中
 			p.sway_out  = ut.tstb(p.flag_c0, db.flag_c0._12)
 			p.on_main_to_sway_c0 = p.sway_out and p.old.sway_out ~= true and global.frame_number or p.on_main_to_sway_c0 or 0
@@ -4225,7 +4223,7 @@ rbff2.startplugin  = function()
 	tra_sub.reload_combo = function(p)
 		if p.combo_log > 1 then ut.printf("         [FSM][-] P%s RELOAD", p.num) end
 		if p.combo.picker == nil then
-			local top_list = get_next_combo(p)
+			local top_list = choice.next_combo(p)
 			-- picker を作成
 			if #top_list == 0 then
 				p.combo.picker = nil
@@ -5127,7 +5125,7 @@ rbff2.startplugin  = function()
 		return block_type, ignore_sp
 	end
 	tra_sub.controll_dummy_breakshot = function(p)
-		local bs_hook = get_next_bs(p) -- キャラごとのBS候補を抽選取得
+		local bs_hook = choice.next(p, "bs") -- キャラごとのBS候補を抽選取得
 		local on_block = p.on_block == global.frame_number
 
 		-- BS
@@ -5190,7 +5188,7 @@ rbff2.startplugin  = function()
 	tra_sub.controll_dummy_reversal = function(p)
 		local hook_rvs, reset_cmd = nil, nil
 
-		hook_rvs = get_next_rvs(p) -- キャラごとのリバサ候補を抽選取得
+		hook_rvs = choice.next(p, "rvs") -- キャラごとのリバサ候補を抽選取得
 
 		-- ガードリバーサル
 		local on_any = false
@@ -5358,8 +5356,8 @@ rbff2.startplugin  = function()
 			if other_cond == true then
 				-- 各条件は、指定がなければ成立とし、指定があればいずれかの向きで成立すれば成立とする
 				local ya = (not chk_fall and not chk_rise) or -- 非ジャンプ全般
-					(falling and chk_fall and aaa.fall_limit >= abs_elev) or -- ジャンプ下り
-					(rising and chk_rise and aaa.rise_limit <= abs_elev) -- ジャンプ上り
+					(falling and chk_fall and aaa.fall_limit >= gap.abs_elev) or -- ジャンプ下り
+					(rising and chk_rise and aaa.rise_limit <= gap.abs_elev) -- ジャンプ上り
 				local fwd_limit, bak_limit = aaa.fwd_limit, aaa.bak_limit
 				if (chk_fwd or chk_bak) and p.push_box and op.push_box and not p.in_sway_line and not op.in_sway_line then
 					local a1, a2, b1, b2 = p.push_box.left, p.push_box.right, op.push_box.left, op.push_box.right
@@ -5368,11 +5366,11 @@ rbff2.startplugin  = function()
 					bak_limit = math.max(bak_limit, space_limit)
 				end
 				local xa = (not chk_fwd and not chk_bak) or -- 間合い指定なし
-					(closing and chk_fwd and fwd_limit >= abs_space) or -- 接近
-					(expanding and chk_bak and bak_limit <= abs_space) -- 離遠
+					(closing and chk_fwd and fwd_limit >= gap.abs_space) or -- 接近
+					(expanding and chk_bak and bak_limit <= gap.abs_space) -- 離遠
 				local za = (not chk_main and not chk_sway) or -- 非スゥエー全般
-					(op.main_in and chk_main and aaa.main_limit >= abs_depth) or -- メインラインへ移動中
-					(op.sway_out and chk_sway and aaa.sway_limit <= abs_depth) -- スゥエーラインへ移動中
+					(op.main_in and chk_main and aaa.main_limit >= gap.abs_depth) or -- メインラインへ移動中
+					(op.sway_out and chk_sway and aaa.sway_limit <= gap.abs_depth) -- スゥエーラインへ移動中
 				-- フレーム指定はすべて指定フレーム以降に発動する
 				local zfa = (not chk_main_f and not chk_sway_f) or -- 非スゥエー全般
 					(on_to_main and chk_main_f and aaa.main_lmt_f <= on_to_main) or -- メインラインへ移動中
@@ -5413,7 +5411,7 @@ rbff2.startplugin  = function()
 				local lag = global.frame_number - p.on_update_7e_02 + 1
 				dohook = lag >= p.encounter.sp_lag
 			end
-			local hook_fol = get_next_fol(p)
+			local hook_fol = choice.next(p, "fol")
 			if dohook == true and hook_fol ~= nil then
 				--p.input_any(hook_fol, "input_fol")
 				auto_sp, log = hook_fol, "input_fol"
@@ -5677,7 +5675,7 @@ rbff2.startplugin  = function()
 			local enc_hook
 			if p.encounter.type == 2 then
 				can_enc, enc_log = tra_sub.can_encounter(p)
-				enc_hook = can_enc and get_next_enc(p) or nil -- 単一動作セット
+				enc_hook = can_enc and choice.next(p, "enc") or nil -- 単一動作セット
 			elseif p.encounter.type == 3 then
 				if p.combo_log > 1 then ut.printf("%s combo P%s entry", global.frame_number, p.num) end
 				enc_log = "combo" -- プリセットコンボセット
@@ -6937,7 +6935,7 @@ rbff2.startplugin  = function()
 						end
 					end
 				end
-				_draw_text("center", y6, string.format("%3d", math.abs(p_space)))
+				_draw_text("center", y6, string.format("%3d", gap.abs_space))
 			end
 		end,
 		record_replay = function()
@@ -7492,7 +7490,7 @@ rbff2.startplugin  = function()
 				on_a = on_ab,
 				on_b = on_ab,
 			})
-			for _, bs in ipairs(get_rvs_choices(char_data)) do
+			for _, bs in ipairs(choice.rvs_list(char_data)) do
 				table.insert(list, { ut.convert(bs.name), menu.labels.off_on, common = bs.common == true, row = #list, })
 				table.insert(on_ab, menu.rvs_to_tra)
 				table.insert(col, 1)
