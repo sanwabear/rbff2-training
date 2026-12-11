@@ -1765,7 +1765,6 @@ rbff2.startplugin  = function()
 				--	if p.rvs_hook_wp then p.input_any(p.rvs_hook_wp, "[Reversal] 0x16 hook") end
 				--end
 			end, -- のけぞり確認用2(裏雲隠し)
-			[0x69] = function(data) p.knockback2 = data end, -- のけぞり確認用1(色々)
 			[0x7E] = function(data, ret)
 				if p.mos_filter(0x7E, data, ret) then return end
 				p.flag_7e = data end, -- 動作切替、のけぞり確認用3(フェニックススルー)
@@ -2359,7 +2358,6 @@ rbff2.startplugin  = function()
 				[0xB5] = function(data) p.fireball_rank = data end,
 				[0xF7] = function(data)  end,
 				[0xE7] = function(data) p.attackbits.fullhit, p.on_hit = data ~= 0, now() end,
-				[0xE9] = function(data) p.on_hit = now() end,
 				[0xB9] = function(data, ret) if p.mos_filter(0xB9, data, ret) then return end end,
 				[0xBA] = function(data, ret) if p.mos_filter(0xBA, data, ret) then return end end,
 				[0x8A] = function(data) p.parrieable1 = 0x2 >= data end,
@@ -2729,6 +2727,7 @@ rbff2.startplugin  = function()
 			[0x67] = function(data) p.act_boxtype = 0xFFFF & (data & 0xC0 * 4) end, -- 現在の行動の判定種類
 			[0x69] = function(data, ret)
 				if p.mos_filter(0x69, data, ret) then return end
+				p.knockback2 = data -- のけぞり確認用1(色々)
 			end, -- ダウン起き上がりまでのカウンタ
 			[0x6A] = function(data)
 				p.flag_6a = data
@@ -2927,7 +2926,10 @@ rbff2.startplugin  = function()
 			end,                                   -- 同一技行動での最大ヒット数 分子
 			[0xB1] = function(data) p.hurt_invincible = data > 0 end,                          -- やられ判定無視の全身無敵
 			--[0xB6] = function(data)  end,                                                      -- キャンセル判断で使う攻撃ID
-			[0xE9] = function(data) p.dmg_id = data end,                                       -- 最後にヒット/ガードした技ID
+			[0xE9] = function(data)                                                            -- 最後にヒット/ガードした技ID
+				p.dmg_id = data
+				if p.is_fireball then p.on_hit = now() end
+			end,
 			[0xEB] = function(data) p.hurt_attack = data end,                                  -- やられ中のみ変化
 			[{ addr = 0xF1, filter = { 0x408D4, 0x40954 } }] = function(data) p.drill_count = data end, -- 炎の種馬の追加連打の成立回数
 		})
