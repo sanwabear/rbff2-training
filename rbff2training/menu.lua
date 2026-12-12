@@ -193,15 +193,15 @@ M.new = function()
 end
 
 M.build = function(menu, deps)
-	-- is_in_match と is_in_player_select は、startplugin で毎フレーム更新する値を返す関数である
+	-- can_draw_menu は、startplugin で毎フレーム更新する状態から、メニューを描画してよいか（対戦中でキャラクター選択画面でない）を返す関数である
 	local rbff2, choice, cls_joy, cls_ps, dip_config, draw,
 		global, goto_player_select, hide_options, hook_cmd_types, input, machine,
 		mod, players, recording, restart_fight, rvs_wake_types, scr,
-		set_dip_config, set_freeze, is_in_match, is_in_player_select = ut.take_deps("menu", deps,
+		set_dip_config, set_freeze, can_draw_menu = ut.take_deps("menu", deps,
 		"rbff2", "choice", "cls_joy", "cls_ps", "dip_config", "draw",
 		"global", "goto_player_select", "hide_options", "hook_cmd_types", "input", "machine",
 		"mod", "players", "recording", "restart_fight", "rvs_wake_types", "scr",
-		"set_dip_config", "set_freeze", "is_in_match", "is_in_player_select")
+		"set_dip_config", "set_freeze", "can_draw_menu")
 
 	menu.to_main = function(on_a1, cancel, do_init)
 		local col, row, g  = menu.training.pos.col, menu.training.pos.row, global
@@ -1520,7 +1520,7 @@ M.build = function(menu, deps)
 	menu.draw = function()
 		local width = scr.width * scr.xscale
 		local height = scr.height * scr.yscale
-		if not is_in_match() or is_in_player_select() then return end
+		if not can_draw_menu() then return end
 		if menu.prev_state ~= menu and menu.state == menu then menu.update_pos() end -- 初回のメニュー表示時は状態更新
 		menu.prev_state = menu.state                                           -- 前フレームのメニューを更新
 

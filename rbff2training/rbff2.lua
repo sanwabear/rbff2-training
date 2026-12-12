@@ -6776,8 +6776,7 @@ rbff2.startplugin  = function()
 		scr = scr,
 		set_dip_config = set_dip_config,
 		set_freeze = set_freeze,
-		is_in_match = function() return in_match end,
-		is_in_player_select = function() return in_player_select end,
+		can_draw_menu = function() return in_match and not in_player_select end,
 	})
 
 	local active_mem_0x100701 = {}
