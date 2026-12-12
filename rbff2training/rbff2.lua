@@ -6126,7 +6126,7 @@ rbff2.startplugin  = function()
 
 			for i = 1, #players do
 				local p = players[i]
-				local pkey = players[p.control].key
+				local pkey = (players[p.control] or p).key
 				local p1 = i == 1
 				local disp_command = p.disp_command
 
@@ -6211,7 +6211,7 @@ rbff2.startplugin  = function()
 		key_gg = function()
 			-- GG風コマンド入力表示
 			for _, p in ipairs(players) do
-				local pkey = players[p.control].key
+				local pkey = (players[p.control] or p).key
 				-- コマンド入力表示 1:OFF 2:ON 3:ログのみ 4:キーディスのみ
 				if p.disp_command == 2 or p.disp_command == 4 then
 					local xoffset, yoffset = pkey.gg.xoffset, pkey.gg.yoffset
