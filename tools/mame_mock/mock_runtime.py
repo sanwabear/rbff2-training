@@ -102,7 +102,7 @@ class MockMame:
             lua.eval("(require('deterministic'))")(self._pairs_order == REVERSED)
 
     def _install_libraries(self, home: Path) -> None:
-        """MAME が同梱する lfs と data/button_char、固定の os.time を用意する。"""
+        """MAME が同梱する lfs と data/button_char、固定の os.time、メニューの状態を読む口を用意する。"""
         lua = self.lua
 
         def listdir(path):
@@ -132,6 +132,28 @@ class MockMame:
 				}
 			end
 			package.preload["data/button_char"] = function() return function(s) return s end end
+			-- 場面の手順がメニューの状態を読めるように、menu.lua の new() が作ったメニューを ctl.menu に残す
+			package.preload["rbff2training/menu"] = function(name)
+				local loader, path = package.searchers[2](name)
+				if type(loader) ~= "function" then error(loader) end
+				local M = loader(name, path)
+				local new = M.new
+				M.new = function(...)
+					ctl.menu = new(...)
+					return ctl.menu
+				end
+				return M
+			end
+			-- 開いているサブメニューの選べる行の数。メインメニューのままなら 0 を返す
+			ctl.submenu_rows = function()
+				local menu = ctl.menu
+				if menu == nil or menu.current == menu.main then return 0 end
+				local rows = 0
+				for _, row in ipairs(menu.current.list) do
+					if not row.title then rows = rows + 1 end
+				end
+				return rows
+			end
 			local time = os.time
 			os.time = function(t) if t == nil then return fixed_time end return time(t) end
 			print = function(...)

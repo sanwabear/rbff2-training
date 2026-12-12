@@ -37,9 +37,6 @@ HOLD_START_FRAMES = 45  # メニューを開くための START の長押し
 PRESS_FRAMES = 3
 SETTLE_FRAMES = 10  # プラグインは前の入力から12フレームを超えるまで次の入力を受け付けない
 MENU_ROWS = 8
-# サブメニューの行を移動する回数。最も行の多いサブメニュー（トレーニング設定）の行数以上にする。
-# 行が少ないサブメニューではカーソルが先頭に戻り、同じ行の値をもう一度変える
-SUBMENU_ROWS = 32
 
 
 class Driver:
@@ -84,13 +81,17 @@ def match(d: Driver) -> None:
     d.step(MATCH_FRAMES)
 
 
-def _walk_menu(d: Driver, submenu_rows: int) -> None:
-    """メインメニューを開き、各行のサブメニューに入って、submenu_rows 行の値を1つずつ変えてから戻る。"""
+def _walk_menu(d: Driver, change_values: bool) -> None:
+    """メインメニューを開き、各行のサブメニューに入って戻る。
+
+    change_values が真なら、サブメニューの選べる行の数だけ、値を1つ変えて次の行へ移る。
+    A でサブメニューに入らなかった行（メインメニューのまま）では値を変えない。
+    """
     match(d)
     d.hold_start()
     for _ in range(MENU_ROWS):
         d.press("a")
-        for _ in range(submenu_rows):
+        for _ in range(d.ctl.submenu_rows() if change_values else 0):
             d.press("right")
             d.press("down")
         d.press("b")
@@ -99,7 +100,7 @@ def _walk_menu(d: Driver, submenu_rows: int) -> None:
 
 def menu(d: Driver) -> None:
     """メインメニューを開き、各行のサブメニューに入って戻る。"""
-    _walk_menu(d, 0)
+    _walk_menu(d, False)
 
 
 def menu_rows(d: Driver) -> None:
@@ -107,7 +108,7 @@ def menu_rows(d: Driver) -> None:
 
     サブメニューの全行の描画と、値を変えた設定の反映（B で戻るときの処理）を通す。
     """
-    _walk_menu(d, SUBMENU_ROWS)
+    _walk_menu(d, True)
 
 
 @dataclass(frozen=True)
