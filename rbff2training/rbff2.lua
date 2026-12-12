@@ -1057,25 +1057,13 @@ rbff2.startplugin  = function()
 			replay_slot = slot,
 		})
 	end
-	-- 記録した1フレーム分の入力をフックに変換する。入力時と向きが変わっている場合は左右反転させる
+	-- 記録した1フレーム分の入力をフックに変換する。入力時と向きが変わっている場合は、各バイトのレバーの左右を入れ替える
 	recording.to_hook = function(p, store)
-		local reg_pcnt, on1f, on5f, hold = store.reg_pcnt, store.on1f, store.on5f, store.hold
-		if p.cmd_side ~= store.cmd_side then
-			local _4, _6 = db.cmd_bytes._4, db.cmd_bytes._6
-			local from, to
-			if ut.tstb(reg_pcnt, _4) then
-				from, to = _4, _6
-			elseif ut.tstb(reg_pcnt, _6) then
-				from, to = _6, _4
-			end
-			if from then
-				reg_pcnt = ut.hex_set(ut.hex_clear(reg_pcnt, from), to)
-				on1f = ut.hex_set(ut.hex_clear(on1f, from), to)
-				on5f = ut.hex_set(ut.hex_clear(on5f, from), to)
-				hold = ut.hex_set(ut.hex_clear(hold, from), to)
-			end
+		if p.cmd_side == store.cmd_side then
+			return { cmd = store.reg_pcnt, on1f = store.on1f, on5f = store.on5f, hold = store.hold }
 		end
-		return { cmd = reg_pcnt, on1f = on1f, on5f = on5f, hold = hold }
+		local mirror = db.mirror_lr
+		return { cmd = mirror(store.reg_pcnt), on1f = mirror(store.on1f), on5f = mirror(store.on5f), hold = mirror(store.hold) }
 	end
 	local hitboxies_order                              = function(b1, b2) return (b1.id < b2.id) end
 	local ranges_order                                 = function(r1, r2) return (r1.within and 1 or -1) < (r2.within and 1 or -1) end

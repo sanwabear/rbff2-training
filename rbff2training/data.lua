@@ -2536,15 +2536,17 @@ for char, list in ipairs(rvs_bs_list) do
 		--print(char, i , list[i].name)
 	end
 end
+-- 入力の1バイトのレバーの左右（4 と 6）を入れ替える。どちらも入っていなければそのまま返す
+local mirror_lr = function(value)
+	if value == nil then return nil end
+	local _4, _6 = cmd_types._4, cmd_types._6
+	if (value & _6) == _6 then return (value - _6) | _4 end
+	if (value & _4) == _4 then return (value - _4) | _6 end
+	return value
+end
 local rev_cmd = function(hook)
 	if hook.cmd and type(hook.cmd) ~= "table" then -- 左右それぞれの向きのコマンドに変換分割する
-		local cmd, rev = hook.cmd, hook.cmd
-		if (rev & cmd_types._6) == cmd_types._6 then
-			rev = (rev - cmd_types._6) | cmd_types._4
-		elseif (rev & cmd_types._4) == cmd_types._4 then
-			rev = (rev - cmd_types._4) | cmd_types._6
-		end
-		hook.cmd = { [-1] = rev, [1] = cmd }
+		hook.cmd = { [-1] = mirror_lr(hook.cmd), [1] = hook.cmd }
 	end
 	return hook
 end
@@ -2611,6 +2613,7 @@ db.char_fol_list    = char_fol_list
 db.char_combo_list  = char_combo_list
 db.char_fin_list    = char_fin_list
 db.common_rvs_list  = common_rvs
+db.mirror_lr        = mirror_lr
 db.common_rvs       = {
 	dash = dash,
 	flyback = flyback,
