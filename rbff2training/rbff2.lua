@@ -4944,31 +4944,6 @@ rbff2.startplugin  = function()
 
 		return block_type, ignore_sp
 	end
-	tra_sub.controll_dummy_breakshot = function(p)
-		local bs_hook = choice.next(p, "bs") -- キャラごとのBS候補を抽選取得
-		local on_block = p.on_block == global.frame_number
-
-		-- BS
-		if not p.gd_bs_enabled and p.bs and bs_hook and on_block then
-			p.bs_count = (p.bs_count < 1) and 1 or p.bs_count + 1
-			if global.bs_hook_cnt <= p.bs_count and bs_hook then p.gd_bs_enabled, p.bs_count = true, -1 end
-			--ut.printf("p%s bs_count=%s gd_bs_enabled=%s in_block=%s", p.num, p.bs_count, p.gd_bs_enabled, p.in_block)
-		elseif p.gd_bs_enabled and p.state ~= 2 then
-			p.gd_bs_enabled = false
-		end -- ガード状態が解除されたらBS解除
-
-		-- 現フレームのBS要否確認
-		if p.in_block ~= true or p.gd_bs_enabled ~= true then
-			bs_hook = nil
-		end
-
-		--[[
-		if on_block and bs_hook then
-			ut.printf("BS %s p%s bs_count=%s gd_bs_enabled=%s in_block=%s", global.frame_number, p.num, p.bs_count, p.gd_bs_enabled, p.in_block)
-		end
-		]]
-		return bs_hook
-	end
 	tra_sub.controll_dummy_fwd_prov = function(p)
 		local dummy_cmd
 		-- 相手がプレイヤーで挑発中は前進
