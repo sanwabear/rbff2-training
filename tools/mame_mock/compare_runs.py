@@ -39,8 +39,8 @@ def run_scenario(lua_dir: Path, scenario, rom: bytes, pairs_order: str | None) -
         return {
             "draw": {frame: [tuple(_strip_home(v, mock.home) for v in _values(cmd)) for cmd in cmds.values()]
                      for frame, cmds in ctl.frames.items()},
-            "log": [tuple(str(v).replace(mock.home, HOME_MARK) for v in _values(entry)) for entry in ctl.logs.values()],
-            "errors": [entry["message"].replace(mock.home, HOME_MARK) for entry in ctl.errors.values()],
+            "log": [tuple(_strip_home(str(v), mock.home) for v in _values(entry)) for entry in ctl.logs.values()],
+            "errors": [_strip_home(entry["message"], mock.home) for entry in ctl.errors.values()],
             "violations": list(ctl.violations.values()),
             "replay": None if driver.replay is None else {
                 key: driver.replay[key] for key in ("total_frames", "read_mismatches", "checksum_mismatches", "first_mismatch_frame")},

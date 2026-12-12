@@ -233,13 +233,8 @@ rbff2.startplugin  = function()
 	})
 	local in_match             = false -- 対戦画面のときtrue
 	local in_player_select     = false -- プレイヤー選択画面のときtrue
-	-- 1Pと2Pの距離。space は間隔、elev は標高差（elevation）、depth は奥行差
-	-- prev_ は前フレームの値、abs_ は今フレームの絶対値、old_ は前フレームの絶対値
-	local gap                  = {
-		space = 0, prev_space = 0, abs_space = 0, old_space = 0,
-		elev  = 0, prev_elev  = 0, abs_elev  = 0, old_elev  = 0,
-		depth = 0, prev_depth = 0, abs_depth = 0, old_depth = 0,
-	}
+	-- 1Pと2Pの距離の絶対値。space は間隔、elev は標高差（elevation）、depth は奥行差。old_ は前フレームの値
+	local gap                  = { abs_space = 0, old_space = 0, abs_elev = 0, old_elev = 0, abs_depth = 0 }
 
 	local get_median_width     = function()
 		local str = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -438,14 +433,11 @@ rbff2.startplugin  = function()
 		rvs_slot_hooks = {}, -- リバーサルで再生する記録スロット。recording.slot の作成後に設定する
 		rvs_by_char    = {}, -- キャラごとのリバーサルの候補
 	}
-	choice.selected = function(p, list, cur_menu, top_label_count)
-		-- top_label_countはメニュー上部のラベル行数
+	choice.selected = function(p, list, cur_menu)
 		local sub_menu, ons = cur_menu[p.num][p.char], {}
 		if sub_menu == nil or list == nil then return ons end
 		for j, s in ipairs(list) do
-			local idx = j + top_label_count
-			if #list < idx then break end
-			local col, row = sub_menu.pos.col[idx], sub_menu.list[idx]
+			local col, row = sub_menu.pos.col[j], sub_menu.list[j]
 			if col == 2 and (not row.ex_breakshot or global.all_bs) then table.insert(ons, s) end
 		end
 		return ons
@@ -454,20 +446,17 @@ rbff2.startplugin  = function()
 	choice.rvs_list = function(char_data)
 		if not char_data or not char_data.rvs then return nil end
 		if not choice.rvs_by_char[char_data] then
-			local list = {}
-			for _, hook in ipairs(char_data.rvs) do table.insert(list, hook) end
-			for _, hook in ipairs(choice.rvs_slot_hooks) do table.insert(list, hook) end
-			choice.rvs_by_char[char_data] = list
+			choice.rvs_by_char[char_data] = ut.table_add_all(ut.table_add_all({}, char_data.rvs), choice.rvs_slot_hooks)
 		end
 		return choice.rvs_by_char[char_data]
 	end
 	choice.onlist = function(p)
 		local char_data = p.char_data
 		return {
-			enc = choice.selected(p, char_data and char_data.enc or nil, menu.enc_menus, 0),
-			rvs = choice.selected(p, choice.rvs_list(char_data), menu.rvs_menus, 0),
-			bs  = choice.selected(p, char_data and char_data.bs  or nil, menu.bs_menus , 0),
-			fol = choice.selected(p, char_data and char_data.fol or nil, menu.fol_menus, 0),
+			enc = choice.selected(p, char_data and char_data.enc or nil, menu.enc_menus),
+			rvs = choice.selected(p, choice.rvs_list(char_data), menu.rvs_menus),
+			bs  = choice.selected(p, char_data and char_data.bs  or nil, menu.bs_menus ),
+			fol = choice.selected(p, char_data and char_data.fol or nil, menu.fol_menus),
 		}
 	end
 	-- kind は enc、rvs、bs、fol のいずれか
@@ -476,7 +465,7 @@ rbff2.startplugin  = function()
 		return (#ons > 0) and ons[math.random(#ons)] or nil
 	end
 	choice.next_combo = function(p)
-		local rows = choice.selected(p, p.char_data and p.char_data.combo or nil, menu.combo_menus, 0)
+		local rows = choice.selected(p, p.char_data and p.char_data.combo or nil, menu.combo_menus)
 		local ret = {}
 		for _, row in ipairs(rows) do table.insert(ret, row.combo) end
 		return ret
@@ -3468,12 +3457,6 @@ rbff2.startplugin  = function()
 			p.attackbits.on_main_to_sway = p.on_main_to_sway == global.frame_number
 			p.d6 = mem.r08(p.addr.base + 0xD6) -- 起き上がり攻撃用フラグ
 
-			-- リバーサルとBS動作の再抽選
-			--p.enc_hook   = choice.next(p, "enc")
-			--choice.next(p, "rvs")
-			--choice.next(p, "bs")
-			--p.fol_hook   = choice.next(p, "fol")
-
 			-- キャンセル可否家庭用 02AD90 からの処理と各種呼び出し元からの断片
 			p.hit_cancelable = false
 			local d0 = p.cancelable_data & 0xC0
@@ -3968,12 +3951,9 @@ rbff2.startplugin  = function()
 		frame_meter.adjust_buffer() --1Pと2Pともにフレーム数が多すぎる場合は加算をやめる
 
 		-- キャラ間の距離
-		gap.prev_space, gap.space = gap.space, players[1].pos - players[2].pos
-		gap.prev_elev, gap.elev   = gap.elev, players[1].pos_y - players[2].pos_y
-		gap.prev_depth, gap.depth = gap.depth, players[1].pos_z - players[2].pos_z
-		gap.abs_elev, gap.old_elev   = math.abs(gap.elev), math.abs(gap.prev_elev)
-		gap.abs_space, gap.old_space = math.abs(gap.space), math.abs(gap.prev_space)
-		gap.abs_depth, gap.old_depth = math.abs(gap.depth), math.abs(gap.prev_depth)
+		gap.old_space, gap.abs_space = gap.abs_space, math.abs(players[1].pos - players[2].pos)
+		gap.old_elev, gap.abs_elev   = gap.abs_elev, math.abs(players[1].pos_y - players[2].pos_y)
+		gap.abs_depth                = math.abs(players[1].pos_z - players[2].pos_z)
 		for _, p in ipairs(players) do
 			if not p.old.in_air and p.in_air then
 				-- 離陸直後は上昇中に強制設定
@@ -5128,11 +5108,6 @@ rbff2.startplugin  = function()
 		replay.count = replay.count + 1
 		return true
 	end
-	-- 記録スロットのリバーサルを発動フレームから再生する。記録が空なら再生しない
-	tra_sub.start_rvs_replay = function(p, slot)
-		p.rvs_replay = { slot = slot, count = 1 }
-		return tra_sub.play_rvs_replay(p)
-	end
 	-- 邀撃行動の開始判定
 	tra_sub.can_encounter            = function(p)
 		local executable, log = false, nil
@@ -5470,8 +5445,9 @@ rbff2.startplugin  = function()
 		-- 記録スロットのリバーサルを再生中は、再生を続けて他の行動をしない
 		if tra_sub.play_rvs_replay(p) then return end
 		if rvs_hook and rvs_hook.replay_slot then
-			-- 記録スロットのリバーサルは、発動フレームから記録した入力を流す
-			if tra_sub.start_rvs_replay(p, rvs_hook.replay_slot) then
+			-- 記録スロットのリバーサルは、発動フレームから記録した入力を流す。記録が空なら再生しない
+			p.rvs_replay = { slot = rvs_hook.replay_slot, count = 1 }
+			if tra_sub.play_rvs_replay(p) then
 				p.rvs_hook = rvs_hook
 				return
 			end
@@ -5994,6 +5970,8 @@ rbff2.startplugin  = function()
 			| ((draw_util.to_int16(c) & 0xFFFF) << 16)
 			|  (draw_util.to_int16(d) & 0xFFFF)
 	end
+	-- 操作しているコントローラーの入力。CPU の操作（control が 3）は自身の入力を返す
+	local control_key = function(p) return (players[p.control] or p).key end
 	local draws = {
 		box = function()
 			local keys = ut.new_set()
@@ -6126,7 +6104,7 @@ rbff2.startplugin  = function()
 
 			for i = 1, #players do
 				local p = players[i]
-				local pkey = (players[p.control] or p).key
+				local pkey = control_key(p)
 				local p1 = i == 1
 				local disp_command = p.disp_command
 
@@ -6211,7 +6189,7 @@ rbff2.startplugin  = function()
 		key_gg = function()
 			-- GG風コマンド入力表示
 			for _, p in ipairs(players) do
-				local pkey = (players[p.control] or p).key
+				local pkey = control_key(p)
 				-- コマンド入力表示 1:OFF 2:ON 3:ログのみ 4:キーディスのみ
 				if p.disp_command == 2 or p.disp_command == 4 then
 					local xoffset, yoffset = pkey.gg.xoffset, pkey.gg.yoffset

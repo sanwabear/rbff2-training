@@ -84,14 +84,22 @@ def match(d: Driver) -> None:
     d.step(MATCH_FRAMES)
 
 
-def menu(d: Driver) -> None:
-    """メインメニューを開き、各行のサブメニューに入って戻る。"""
+def _walk_menu(d: Driver, submenu_rows: int) -> None:
+    """メインメニューを開き、各行のサブメニューに入って、submenu_rows 行の値を1つずつ変えてから戻る。"""
     match(d)
     d.hold_start()
     for _ in range(MENU_ROWS):
         d.press("a")
+        for _ in range(submenu_rows):
+            d.press("right")
+            d.press("down")
         d.press("b")
         d.press("down")
+
+
+def menu(d: Driver) -> None:
+    """メインメニューを開き、各行のサブメニューに入って戻る。"""
+    _walk_menu(d, 0)
 
 
 def menu_rows(d: Driver) -> None:
@@ -99,15 +107,7 @@ def menu_rows(d: Driver) -> None:
 
     サブメニューの全行の描画と、値を変えた設定の反映（B で戻るときの処理）を通す。
     """
-    match(d)
-    d.hold_start()
-    for _ in range(MENU_ROWS):
-        d.press("a")
-        for _ in range(SUBMENU_ROWS):
-            d.press("right")
-            d.press("down")
-        d.press("b")
-        d.press("down")
+    _walk_menu(d, SUBMENU_ROWS)
 
 
 @dataclass(frozen=True)
