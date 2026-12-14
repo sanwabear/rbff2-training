@@ -3046,7 +3046,7 @@ rbff2.startplugin  = function()
 			-- メインラインでニュートラル状態にする
 			for i, p in ipairs(players) do
 				-- 状態リセット   1:OFF 2:1Pと2P 3:1P 4:2P
-				if global.replay_reset == 2 or (global.replay_reset == 3 and i == 3) or (global.replay_reset == 4 and i == 4) then
+				if global.replay_reset == 2 or (global.replay_reset == 3 and i == 1) or (global.replay_reset == 4 and i == 2) then
 					for fnc, tbl in pairs({
 						[mem.w16i] = { [0x24] = 0x18, },
 						[mem.w16] = { [0x60] = 0x1, [0x64] = 0xFFFF, [0x6E] = 0, },
