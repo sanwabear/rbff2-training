@@ -656,137 +656,82 @@ M.build = function(menu, deps)
 		table.insert(menu.rvs_menus,   p_rvs)
 		table.insert(menu.enc_menus,   p_enc)
 		table.insert(menu.combo_menus, p_combo)
+		-- キャラごとの技の選択メニューを作り、menus に加える。
+		-- items_of はキャラの技の一覧、to_row は技と行番号からメニューの行を返す。to_tra は各行の決定時の処理である。
+		-- extra_rows は技の後に足す行である（見出しの行は title = true）。技の一覧がないキャラに当たったら作るのをやめる
+		local create_char_menus = function(menus, name_format, desc, items_of, to_row, to_tra, extra_rows)
+			for _, char_data in pairs(db.chars) do
+				local items = items_of(char_data)
+				if not items then break end
+				local list, on_ab, col = {}, {}, {}
+				table.insert(menus, {
+					name = string.format(name_format, char_data.name),
+					desc = desc,
+					list = list,
+					pos = { offset = 1, row = 1, col = col, },
+					on_a = on_ab,
+					on_b = on_ab,
+				})
+				for _, item in ipairs(items) do
+					table.insert(list, to_row(item, #list))
+					table.insert(on_ab, to_tra)
+					table.insert(col, 1)
+				end
+				for _, row in ipairs(extra_rows or {}) do
+					table.insert(list, row)
+					table.insert(on_ab, to_tra)
+					table.insert(col, row.title and 0 or 1)
+				end
+			end
+		end
+		local convert_row = function(item, row) return { ut.convert(item.name), menu.labels.off_on, common = item.common == true, row = row, } end
+		local desc_random = "ONにしたスロットからランダムで発動されます。"
 		-- ブレイクショット選択メニュー作成
-		for _, char_data in pairs(db.chars) do
-			if not char_data.bs then break end
-			local list, on_ab, col = {}, {}, {}
-			table.insert(p_bs, {
-				name = string.format("ブレイクショット選択(%s)", char_data.name),
-				desc = "ONにしたスロットからランダムで発動されます。\n*がついたものは「全必殺技でBS可能」がON時のみ有効です。",
-				list = list,
-				pos = { offset = 1, row = 1, col = col, },
-				on_a = on_ab,
-				on_b = on_ab,
-			})
-			-- 共通の動作だが追加する行数が違うのでキャラごとに生成する必要がある
-			local to_tra = function()
-				local g = global
+		create_char_menus(p_bs, "ブレイクショット選択(%s)",
+			desc_random .. "\n*がついたものは「全必殺技でBS可能」がON時のみ有効です。",
+			function(char_data) return char_data.bs end,
+			function(bs, row)
+				local name, ex_breakshot = bs.name, ut.tstb(bs.hook_type, hook_cmd_types.ex_breakshot, true)
+				if ex_breakshot then name = "*" .. name end
+				return { name, menu.labels.off_on, common = bs.common == true, row = row, ex_breakshot = ex_breakshot }
+			end,
+			function()
+				local col, g = menu.current.pos.col, global
 				g.all_bs = col[#col] == 2
 				mod.all_bs(g.all_bs)
 				menu.back()
-			end
-			for _, bs in ipairs(char_data.bs) do
-				local name, ex_breakshot = bs.name, ut.tstb(bs.hook_type, hook_cmd_types.ex_breakshot, true)
-				if ex_breakshot then name = "*" .. name end
-				table.insert(list, { name, menu.labels.off_on, common = bs.common == true, row = #list, ex_breakshot = ex_breakshot })
-				table.insert(on_ab, to_tra)
-				table.insert(col, 1)
-			end
-			table.insert(list, { title = true, "特殊設定" })
-			table.insert(on_ab, to_tra)
-			table.insert(col, 0)
-			table.insert(list, { "全必殺技でBS可能", menu.labels.off_on })
-			table.insert(on_ab, to_tra)
-			table.insert(col, 1)
-		end
+			end,
+			{ { title = true, "特殊設定" }, { "全必殺技でBS可能", menu.labels.off_on } })
 		-- 自動必殺技選択メニュー作成
-		for _, char_data in pairs(db.chars) do
-			if not char_data.fol then break end
-			local list, on_ab, col = {}, {}, {}
-			table.insert(p_fol, {
-				name = string.format("自動必殺技選択(%s)", char_data.name),
-				desc = "ONにしたスロットからランダムで発動されます。",
-				list = list,
-				pos = { offset = 1, row = 1, col = col, },
-				on_a = on_ab,
-				on_b = on_ab,
-			})
-			for _, bs in ipairs(char_data.fol) do
-				table.insert(list, { ut.convert(bs.name), menu.labels.off_on, common = bs.common == true, row = #list, })
-				table.insert(on_ab, menu.fol_to_tra)
-				table.insert(col, 1)
-			end
-		end
+		create_char_menus(p_fol, "自動必殺技選択(%s)", desc_random,
+			function(char_data) return char_data.fol end, convert_row, menu.fol_to_tra)
 		-- リバーサル技選択メニュー作成
-		for _, char_data in pairs(db.chars) do
-			if not char_data.rvs then break end
-			local list, on_ab, col = {}, {}, {}
-			table.insert(p_rvs, {
-				name = string.format("リバーサル技選択(%s)", char_data.name),
-				desc = "ONにしたスロットからランダムで発動されます。\n記録スロットはリバーサルのタイミングから記録した入力を再生します。",
-				list = list,
-				pos = { offset = 1, row = 1, col = col, },
-				on_a = on_ab,
-				on_b = on_ab,
-			})
-			for _, bs in ipairs(choice.rvs_list(char_data)) do
-				table.insert(list, { ut.convert(bs.name), menu.labels.off_on, common = bs.common == true, row = #list, })
-				table.insert(on_ab, menu.rvs_to_tra)
-				table.insert(col, 1)
-			end
-		end
+		create_char_menus(p_rvs, "リバーサル技選択(%s)",
+			desc_random .. "\n記録スロットはリバーサルのタイミングから記録した入力を再生します。",
+			function(char_data) return char_data.rvs and choice.rvs_list(char_data) end, convert_row, menu.rvs_to_tra)
 		-- 邀撃(ようげき)技選択メニュー作成
-		for _, char_data in pairs(db.chars) do
-			if not char_data.enc then break end
-			local list, on_ab, col = {}, {}, {}
-			table.insert(p_enc, {
-				name = string.format("邀撃(ようげき)技選択(%s)", char_data.name),
-				desc = "ONにしたスロットからランダムで発動されます。",
-				list = list,
-				pos = { offset = 1, row = 1, col = col, },
-				on_a = on_ab,
-				on_b = on_ab,
-			})
-			for _, bs in ipairs(char_data.enc) do
-				table.insert(list, { ut.convert(bs.name), menu.labels.off_on, common = bs.common == true, row = #list, })
-				table.insert(on_ab, menu.enc_to_tra)
-				table.insert(col, 1)
-			end
-		end
+		create_char_menus(p_enc, "邀撃(ようげき)技選択(%s)", desc_random,
+			function(char_data) return char_data.enc end, convert_row, menu.enc_to_tra)
 		-- プリセットコンボ選択メニュー作成
 		local combo_random_label = { "FULL", "RANDOM" }
 		for rnd = 1, 30 do table.insert(combo_random_label, string.format("RANDOM(%s～FULL)", rnd)) end
-		for _, char_data in pairs(db.chars) do
-			if not char_data.combo then break end
-			local list, on_ab, col = {}, {}, {}
-			table.insert(p_combo, {
-				name = string.format("プリセットコンボ選択(%s)", char_data.name),
-				desc = "ONにしたスロットからランダムで発動されます。",
-				list = list,
-				pos = { offset = 1, row = 1, col = col, },
-				on_a = on_ab,
-				on_b = on_ab,
-			})
-			-- 共通の動作だが追加する行数が違うのでキャラごとに生成する必要がある
-			local to_tra = function()
-				local p = players[i]
-				local g = global
+		create_char_menus(p_combo, "プリセットコンボ選択(%s)", desc_random,
+			function(char_data) return char_data.combo end,
+			function(combo, row) return { ut.convert(combo.name), menu.labels.off_on, row = row, } end,
+			function()
+				local col, p = menu.current.pos.col, players[i]
 				p.combo.rnd_count = col[#col - 3]
 				p.combo_log       = col[#col - 1]
 				p.hook_log        = col[#col - 0]
 				menu.combo_to_tra()
-			end
-			for _, bs in ipairs(char_data.combo) do
-				table.insert(list, { ut.convert(bs.name), menu.labels.off_on, row = #list, })
-				table.insert(on_ab, to_tra)
-				table.insert(col, 1)
-			end
-			table.insert(list, { title = true, "ロード設定" })
-			table.insert(on_ab, to_tra)
-			table.insert(col, 0)
-			table.insert(list, { "コンボ段数", combo_random_label })
-			table.insert(on_ab, to_tra)
-			table.insert(col, 1)
-			table.insert(list, { title = true, "デバッグ用" })
-			table.insert(on_ab, to_tra)
-			table.insert(col, 0)
-			table.insert(list, { "コンボログ", { "OFF", "ON", "ON:VERBOSE" } })
-			table.insert(on_ab, to_tra)
-			table.insert(col, 1)
-			table.insert(list, { "フックログ", { "OFF", "ON", "ON:VERBOSE" } })
-			table.insert(on_ab, to_tra)
-			table.insert(col, 1)
-		end
+			end,
+			{
+				{ title = true, "ロード設定" },
+				{ "コンボ段数", combo_random_label },
+				{ title = true, "デバッグ用" },
+				{ "コンボログ", { "OFF", "ON", "ON:VERBOSE" } },
+				{ "フックログ", { "OFF", "ON", "ON:VERBOSE" } },
+			})
 	end
 	for i = 1, 61 do table.insert(menu.labels.block_frames, string.format("%sF後にガード解除", (i - 1))) end
 	for i = 1, 99 do table.insert(menu.labels.attack_harmless, string.format("%s段目で空振り", i)) end
