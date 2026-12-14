@@ -21,6 +21,7 @@
 --SOFTWARE.
 local ram          = require("rbff2training/ram")
 local playback     = require("rbff2training/playback")
+local trigger_counter = require("rbff2training/trigger_counter")
 local rbff2        = {}
 
 rbff2.self_disable = false
@@ -1321,18 +1322,16 @@ rbff2.startplugin  = function()
 			dummy_wakeup    = wakeup_type.none, -- なし, リバーサル, テクニカルライズ, グランドスウェー, 起き上がり攻撃
 
 			bs              = false,     -- ブレイクショット
-			bs_count        = -1,        -- ブレイクショットの実施カウント
+			bs_trigger      = trigger_counter.new(), -- ブレイクショットを発動するまでのガード回数
 
 			rvs_hook        = nil,       -- ランダムで選択されたリバーサル
 			rvs_hook_wp     = nil,       -- ランダムで選択されたリバーサル
-			rvs_count       = -1,        -- リバーサルの実施カウント
+			rvs_trigger     = trigger_counter.new(), -- リバーサルを発動するまでのヒットとガードの回数
 			playback        = nil,       -- 記録スロットのリバーサルの再生器（playback.lua）
 
 			enc_hook        = nil,       -- ランダムで選択された邀撃
 			fol_hook        = nil,       -- ランダムで選択された自動必殺技
 
-			gd_rvs_enabled  = false,     -- ガードリバーサルの実行可否
-			gd_bs_enabled   = false,     -- BSの実行可否
 			fwd_prov        = true,      -- 挑発で自動前進
 
 			combo_log       = 1,         -- 1:OFF 2:ON 3:VERBOSE
@@ -1552,8 +1551,8 @@ rbff2.startplugin  = function()
 			p.block1 = 0
 			p.new_preset_combo(true, "reset_char_menu") -- プリセットコンボ更新用
 			p.combo.state = "reload"
-			p.rvs_count = -1 -- リバサガードカウンター初期化
-			p.bs_count  = -1 -- BSガードカウンター初期化
+			trigger_counter.reset(p.rvs_trigger) -- リバサガードカウンター初期化
+			trigger_counter.reset(p.bs_trigger)  -- BSガードカウンター初期化
 			p.enc_hook = nil -- 邀撃動作セット
 			p.fol_hook = nil -- 自動必殺技セット
 			p.rvs_hook = nil -- キャラとリバサセット
@@ -1677,17 +1676,13 @@ rbff2.startplugin  = function()
 
 				local bs_hook = choice.next(p, "bs") -- キャラごとのBS候補を抽選取得
 				-- BS
-				if not p.gd_bs_enabled and p.bs and bs_hook and data2 then
-					p.bs_count = (p.bs_count < 1) and 1 or p.bs_count + 1
-					if global.bs_hook_cnt <= p.bs_count and bs_hook then p.gd_bs_enabled, p.bs_count = true, -1 end
-				elseif p.gd_bs_enabled and p.state ~= 2 then
-					p.gd_bs_enabled = false
-				end -- ガード状態が解除されたらBS解除
+				-- ガードで数え、ガード状態が解除されたらBS解除
+				trigger_counter.update(p.bs_trigger, global.bs_hook_cnt, p.bs and bs_hook and data2, p.state ~= 2)
 
 				-- 現フレームのBS要否確認
-				if (p.in_block ~= true and p.on_block ~= true and data2 ~= true) or p.gd_bs_enabled ~= true then
+				if (p.in_block ~= true and p.on_block ~= true and data2 ~= true) or p.bs_trigger.enabled ~= true then
 					bs_hook = nil
-					--ut.printf("%s %s %s %s %s", now(), "cls_bs_hook", data, p.in_block, p.gd_bs_enabled)
+					--ut.printf("%s %s %s %s %s", now(), "cls_bs_hook", data, p.in_block, p.bs_trigger.enabled)
 				end
 				if bs_hook then
 					local sp = bs_hook
@@ -1699,7 +1694,7 @@ rbff2.startplugin  = function()
 						mem.w08(p.addr.base + 0xD6, sp.id)
 						mem.w08(p.addr.base + 0xD7, sp.f)
 					end
-					--ut.printf("BS p%s bs_count=%s gd_bs_enabled=%s in_block=%s", p.num, p.bs_count, p.gd_bs_enabled, p.in_block)
+					--ut.printf("BS p%s count=%s enabled=%s in_block=%s", p.num, p.bs_trigger.count, p.bs_trigger.enabled, p.in_block)
 				end
 			end,
 			[{ addr = 0x8F, filter = { 0x5B134, 0x5B154 } }] = function(data)
@@ -4999,17 +4994,11 @@ rbff2.startplugin  = function()
 		elseif global.rvs_hook_type == 4 then -- リバーサル対象 4:その他動作時
 		end
 
-		if not p.gd_rvs_enabled and (p.dummy_wakeup == wakeup_type.rvs) and hook_rvs and on_any then
-			p.rvs_count = (p.rvs_count < 1) and 1 or p.rvs_count + 1
-			if global.rvs_hook_cnt <= p.rvs_count and hook_rvs then p.gd_rvs_enabled, p.rvs_count = true, -1 end
-			--ut.printf("%s P%s rvs count:%s enabled:%s state:%s hit:%s ohit:%s blk:%s %s %s",
-			--	global.frame_number, p.num, p.rvs_count, p.gd_rvs_enabled, p.state, p.on_hit, p.old.on_hit, p.on_block, on_any, break_state)
-		elseif p.gd_rvs_enabled and break_state then
-			p.gd_rvs_enabled = false
-		end -- ガード状態が解除されたらリバサ解除
+		-- ヒットやガードで数え、ガード状態が解除されたらリバサ解除
+		trigger_counter.update(p.rvs_trigger, global.rvs_hook_cnt, p.dummy_wakeup == wakeup_type.rvs and hook_rvs and on_any, break_state)
 
 		-- モード判定
-		if p.dummy_wakeup == wakeup_type.none or (not p.gd_rvs_enabled and global.rvs_hook_cnt > 1) then
+		if p.dummy_wakeup == wakeup_type.none or (not p.rvs_trigger.enabled and global.rvs_hook_cnt > 1) then
 			hook_rvs = nil
 		end
 
@@ -6635,7 +6624,7 @@ rbff2.startplugin  = function()
 					local bs_label = {}
 					if p.bs and global.bs_hook_cnt > 1 then
 						table.insert(bs_label, string.format("%02d回ガードでBS",
-							p.gd_bs_enabled and global.bs_hook_cnt > 1 and 0 or (global.bs_hook_cnt - math.max(p.bs_count, 0))))
+							trigger_counter.remaining(p.bs_trigger, global.bs_hook_cnt)))
 					end
 					if p.dummy_wakeup == wakeup_type.rvs and global.rvs_hook_cnt > 1 then
 						local label
@@ -6649,7 +6638,7 @@ rbff2.startplugin  = function()
 						end
 						if label then
 							table.insert(bs_label, string.format(label,
-								p.gd_rvs_enabled and global.rvs_hook_cnt > 1 and 0 or (global.rvs_hook_cnt - math.max(p.rvs_count, 0))))
+								trigger_counter.remaining(p.rvs_trigger, global.rvs_hook_cnt)))
 						end
 					end
 					if #bs_label > 0 then
