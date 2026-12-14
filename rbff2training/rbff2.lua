@@ -3009,6 +3009,39 @@ rbff2.startplugin  = function()
 		recording.info = recording.info1
 		recording.procs.store_one()
 	end
+	-- リプレイ開始時の状態リセットで書く値。{ 書き込み関数, プレイヤー構造体の先頭からのオフセット, 値 } を上から順に書く。
+	-- +$64 の16ビット書き込みが +$65 の値を上書きするため、順番を変えない
+	recording.reset_writes = {
+		{ mem.w08,  ram.obj.sway_status, 0x00 },
+		{ mem.w32,  0x00, 0x58D5A }, -- やられからの復帰処理  0x261A0: 素立ち処理
+		{ mem.w08,  0xC0, 0x80 },
+		{ mem.w08,  0xC2, 0x00 },
+		{ mem.w08,  0xFC, 0x00 },
+		{ mem.w08,  0xFD, 0x00 },
+		{ mem.w08,  0x61, 0x01 },
+		{ mem.w08,  0x63, 0x02 },
+		{ mem.w08,  0x65, 0x02 },
+		{ mem.w16i, ram.obj.y, 0x00 },
+		{ mem.w16i, ram.obj.z, 0x18 }, -- メインライン
+		{ mem.w32,  0x28, 0x00 },
+		{ mem.w32,  0x48, 0x00 },
+		{ mem.w32,  0xDA, 0x00 },
+		{ mem.w32,  0xDE, 0x00 },
+		{ mem.w32,  0x34, 0x00 },
+		{ mem.w32,  0x38, 0x00 },
+		{ mem.w32,  0x3C, 0x00 },
+		{ mem.w32,  0x4C, 0x00 },
+		{ mem.w32,  0x50, 0x00 },
+		{ mem.w32,  0x44, 0x00 },
+		{ mem.w16,  0x60, 0x01 },
+		{ mem.w16,  0x64, 0xFFFF },
+		{ mem.w08,  0x66, 0x00 },
+		{ mem.w16,  0x6E, 0x00 },
+		{ mem.w08,  0x6A, 0x00 },
+		{ mem.w08,  0x7E, 0x00 },
+		{ mem.w08,  0xB0, 0x00 },
+		{ mem.w08,  0xB1, 0x00 },
+	}
 	recording.procs.await_play = function() -- リプレイまち
 		recording.info = recording.info3
 		local force_start_play = global.rec_force_start_play
@@ -3047,13 +3080,7 @@ rbff2.startplugin  = function()
 			for i, p in ipairs(players) do
 				-- 状態リセット   1:OFF 2:1Pと2P 3:1P 4:2P
 				if global.replay_reset == 2 or (global.replay_reset == 3 and i == 1) or (global.replay_reset == 4 and i == 2) then
-					for fnc, tbl in pairs({
-						[mem.w16i] = { [0x24] = 0x18, },
-						[mem.w16] = { [0x60] = 0x1, [0x64] = 0xFFFF, [0x6E] = 0, },
-						-- 0x58D5A = やられからの復帰処理  0x261A0: 素立ち処理
-						[mem.w32] = { [p.addr.base] = 0x58D5A, [0x28] = 0, [0x34] = 0, [0x38] = 0, [0x3C] = 0, [0x44] = 0, [0x48] = 0, [0x4C] = 0, [0x50] = 0, [0xDA] = 0, [0xDE] = 0, },
-						[mem.w08] = { [0x61] = 0x1, [0x63] = 0x2, [0x65] = 0x2, [0x66] = 0, [0x6A] = 0, [0x7E] = 0, [0xB0] = 0, [0xB1] = 0, [0xC0] = 0x80, [0xC2] = 0, [0xFC] = 0, [0xFD] = 0, [0x89] = 0, },
-					}) do for addr, value in pairs(tbl) do fnc(addr, value) end end
+					for _, w in ipairs(recording.reset_writes) do w[1](p.addr.base + w[2], w[3]) end
 					p.do_recover(true)
 					p.reset_cmd_hook()
 					p.old.frame_gap = 0
