@@ -20,6 +20,7 @@
 --OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 --SOFTWARE.
 local ram          = require("rbff2training/ram")
+local playback     = require("rbff2training/playback")
 local rbff2        = {}
 
 rbff2.self_disable = false
@@ -1019,7 +1020,7 @@ rbff2.startplugin  = function()
 		state           = 0, -- 0=レコーディング待ち, 1=レコーディング, 2=リプレイ待ち 3=リプレイ開始
 		mode            = 1, -- 1:1P操作/2P動作 2:1P操作/1P動作 3:2P操作/1P動作 4:2P操作/2P動作
 		player          = 2,
-		play_count      = 1,
+		playback        = nil, -- 再生中の再生器（playback.lua）
 
 		last_slot       = nil,
 		active_slot     = nil,
@@ -1056,14 +1057,6 @@ rbff2.startplugin  = function()
 			common = true, -- 全キャラ共通の選択肢
 			replay_slot = slot,
 		})
-	end
-	-- 記録した1フレーム分の入力をフックに変換する。入力時と向きが変わっている場合は、各バイトのレバーの左右を入れ替える
-	recording.to_hook = function(p, store)
-		if p.cmd_side == store.cmd_side then
-			return { cmd = store.reg_pcnt, on1f = store.on1f, on5f = store.on5f, hold = store.hold }
-		end
-		local mirror = db.mirror_lr
-		return { cmd = mirror(store.reg_pcnt), on1f = mirror(store.on1f), on5f = mirror(store.on5f), hold = mirror(store.hold) }
 	end
 	local hitboxies_order                              = function(b1, b2) return (b1.id < b2.id) end
 	local ranges_order                                 = function(r1, r2) return (r1.within and 1 or -1) < (r2.within and 1 or -1) end
@@ -1333,7 +1326,7 @@ rbff2.startplugin  = function()
 			rvs_hook        = nil,       -- ランダムで選択されたリバーサル
 			rvs_hook_wp     = nil,       -- ランダムで選択されたリバーサル
 			rvs_count       = -1,        -- リバーサルの実施カウント
-			rvs_replay      = nil,       -- 記録スロットのリバーサルの再生（slot, count）
+			playback        = nil,       -- 記録スロットのリバーサルの再生器（playback.lua）
 
 			enc_hook        = nil,       -- ランダムで選択された邀撃
 			fol_hook        = nil,       -- ランダムで選択された自動必殺技
@@ -1564,7 +1557,7 @@ rbff2.startplugin  = function()
 			p.enc_hook = nil -- 邀撃動作セット
 			p.fol_hook = nil -- 自動必殺技セット
 			p.rvs_hook = nil -- キャラとリバサセット
-			p.rvs_replay = nil -- 記録スロットのリバーサルの再生
+			p.playback = nil -- 記録スロットのリバーサルの再生器
 			p.onlist    = choice.onlist(p)
 		end
 		p.update_tmp_combo         = function(data, first_zero)
@@ -3045,7 +3038,6 @@ rbff2.startplugin  = function()
 			--if st then recording.player = st1 and 2 or 1 end
 			recording.force_start_play = false
 			-- 状態変更
-			recording.play_count = 1
 			global.rec_main = recording.procs.await_fixpos
 			if recording.fixpos == nil then recording.procs.fixpos() end
 			recording.fixpos.await_fixpos_frame = global.frame_number
@@ -3182,6 +3174,7 @@ rbff2.startplugin  = function()
 			else p.reset_cmd_hook() end
 		else goto_play = true end
 		if goto_play then
+			recording.playback = playback.new(recording.active_slot, global.frame_number)
 			global.rec_main = recording.procs.play
 			recording.log("%s pre_jumping -> play", global.frame_number)
 			return
@@ -3201,32 +3194,21 @@ rbff2.startplugin  = function()
 			return
 		end
 
-		local stop = false
-		local store = recording.active_slot.store[recording.play_count]
 		local p = recording.active_slot.p
-		if store == nil or recording.active_slot.dummy then
-			stop = true
-		elseif p.state == 1 then
-			if global.replay_stop_on_dmg then stop = true end
-		end
-		if not stop and store then
+		local hook = playback.next_hook(recording.playback, p, global.replay_stop_on_dmg)
+		if hook then
 			-- 入力再生
-			p.hook = recording.to_hook(p, store)
-			local reg_pcnt = p.hook.cmd
+			p.hook = hook
+			local reg_pcnt = hook.cmd
 			if reg_pcnt == 0 then
 				if p.hook_log > 2 then ut.printf("%d %s reset_cmd_hook cmd %x", global.frame_number, p.num, reg_pcnt) end
 			else
 				if p.hook_log > 1 then ut.printf("%d %s reset_cmd_hook cmd %x", global.frame_number, p.num, reg_pcnt) end
 			end
-			recording.play_count = recording.play_count + 1
-
-			-- 繰り返し判定
-			if 0 < #recording.active_slot.store and #recording.active_slot.store < recording.play_count then
-				stop = true
-			end
 		end
 
-		if stop then
+		-- 繰り返し判定
+		if not hook or playback.finished(recording.playback) then
 			global.repeat_interval = recording.repeat_interval
 			-- 状態変更
 			global.rec_main = recording.procs.play_interval
@@ -5057,18 +5039,16 @@ rbff2.startplugin  = function()
 		end
 		return ret_and_log()
 	end
-	-- 記録スロットのリバーサルの入力を1フレーム分流す。再生を続けるときに true を返す
-	tra_sub.play_rvs_replay = function(p)
-		local replay = p.rvs_replay
-		if not replay then return false end
-		local store = replay.slot.store[replay.count]
-		-- 最後まで再生したか、再生中に攻撃を受けたら止める
-		if store == nil or (replay.count > 1 and p.on_hit == global.frame_number) then
-			p.rvs_replay = nil
+	-- 記録スロットの再生を1フレーム進める。再生を続けるときに true を返す。
+	-- 止まる条件は通常のリプレイと同じく、設定「ダメージで停止」が ON なら再生を始めた後に攻撃を受けたとき
+	tra_sub.play_slot = function(p)
+		if not p.playback then return false end
+		local hook = playback.next_hook(p.playback, p, global.replay_stop_on_dmg)
+		if not hook then
+			p.playback = nil
 			return false
 		end
-		p.hook = recording.to_hook(p, store)
-		replay.count = replay.count + 1
+		p.hook = hook
 		return true
 	end
 	-- 邀撃行動の開始判定
@@ -5352,7 +5332,7 @@ rbff2.startplugin  = function()
 		-- レコード、リプレイ中は行動しない
 		if global.dummy_mode == menu.dummy_modes.record and p == recording.player then
 			--ut.printf("%d %s hookp swap -> %s", global.frame_number, p.num, p.op.num)
-			p.rvs_replay = nil
+			p.playback = nil
 			return
 		end
 
@@ -5363,7 +5343,7 @@ rbff2.startplugin  = function()
 				global.rec_main == recording.procs.await_play then
 				-- リプレイ対象でもリプレイ待ちならば継続
 			else
-				p.rvs_replay = nil
+				p.playback = nil
 				return
 			end
 		end
@@ -5406,11 +5386,11 @@ rbff2.startplugin  = function()
 		-- リバーサル判定 回数の状態管理もあるので実施必須
 		local rvs_hook, rvs_log, reset_rvs = tra_sub.controll_dummy_reversal(p)
 		-- 記録スロットのリバーサルを再生中は、再生を続けて他の行動をしない
-		if tra_sub.play_rvs_replay(p) then return end
+		if tra_sub.play_slot(p) then return end
 		if rvs_hook and rvs_hook.replay_slot then
 			-- 記録スロットのリバーサルは、発動フレームから記録した入力を流す。記録が空なら再生しない
-			p.rvs_replay = { slot = rvs_hook.replay_slot, count = 1 }
-			if tra_sub.play_rvs_replay(p) then
+			p.playback = playback.new(rvs_hook.replay_slot, global.frame_number)
+			if tra_sub.play_slot(p) then
 				p.rvs_hook = rvs_hook
 				return
 			end
@@ -6723,7 +6703,7 @@ rbff2.startplugin  = function()
 			-- レコーディング状態表示
 			if global.disp_replay and recording.info and (global.dummy_mode == menu.dummy_modes.record or global.dummy_mode == menu.dummy_modes.replay) then
 				local time = global.rec_main == recording.procs.play and
-					ut.frame_to_time(#recording.active_slot.store - recording.play_count) or
+					ut.frame_to_time(playback.remaining(recording.playback)) or
 					ut.frame_to_time(recording.max_frames - #recording.active_slot.store)
 				scr:draw_box(235, 200, 315, 224, 0, 0xA0303030)
 				for i, info in ipairs(recording.info) do
